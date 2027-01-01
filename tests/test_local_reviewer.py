@@ -1,10 +1,11 @@
+import os
 import json
 import unittest
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 from uuid import uuid4
 
-BASE="http://127.0.0.1:38765"
+BASE=f"http://127.0.0.1:{os.environ.get('PO_LOCAL_API_PORT', '38765')}"
 A="00000000-0000-0000-0000-000000000001"
 B="00000000-0000-0000-0000-000000000002"
 R="00000000-0000-0000-0000-000000000003"

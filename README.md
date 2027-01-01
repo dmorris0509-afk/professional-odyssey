@@ -108,3 +108,7 @@ certified or independently verified audit system.
 
 ## Evidence export and verification
 See `docs/evidence-export-verification.md` for player-owned portable JSON exports, adjudicator-only audit metadata exports, and offline SHA-256 manifest verification. These packages are local simulation artifacts, not issuer-signed credentials.
+
+## Release readiness
+
+Run `./scripts/release-check.sh` for a clean-room verification. It provisions a disposable local PostgreSQL container and volume, applies the complete schema from scratch, runs the RLS checks, starts an isolated loopback API for integration tests, runs the full test suite, and removes only the disposable resources it created. See `docs/release-readiness.md` for the release gate and limitations. This does not approve production deployment.

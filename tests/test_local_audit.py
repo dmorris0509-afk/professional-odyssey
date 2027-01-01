@@ -1,7 +1,8 @@
-import json,subprocess,unittest
+import os
+import json,subprocess,unittest,os
 from urllib.request import Request,urlopen
 from urllib.error import HTTPError
-A="00000000-0000-0000-0000-000000000001";R="00000000-0000-0000-0000-000000000003";J="00000000-0000-0000-0000-000000000004";BASE="http://127.0.0.1:38765"
+A="00000000-0000-0000-0000-000000000001";R="00000000-0000-0000-0000-000000000003";J="00000000-0000-0000-0000-000000000004";BASE=f"http://127.0.0.1:{os.environ.get('PO_LOCAL_API_PORT', '38765')}"
 def call(method,path,who,data=None):
  h={"X-Dev-Player-ID":who};b=None
  if data is not None:h["Content-Type"]="application/json";b=json.dumps(data).encode()
@@ -26,6 +27,6 @@ class AuditTrailTests(unittest.TestCase):
  def test_player_cannot_read_global_audit(self):
   self.assertEqual(call("GET","/api/audit",A)[0],403)
  def test_audit_rows_reject_update_and_delete(self):
-  q=subprocess.run(["docker","exec","professional-odyssey-local-db","psql","-X","-U","po_local","-d","professional_odyssey","-v","ON_ERROR_STOP=1","-c",f"update public.governance_audit_events set event_type='tampered' where entity_id='{self.sid}';"],capture_output=True,text=True)
+  q=subprocess.run(["docker","exec",os.environ.get("PO_DB_CONTAINER","professional-odyssey-local-db"),"psql","-X","-U","po_local","-d","professional_odyssey","-v","ON_ERROR_STOP=1","-c",f"update public.governance_audit_events set event_type='tampered' where entity_id='{self.sid}';"],capture_output=True,text=True)
   self.assertNotEqual(q.returncode,0);self.assertIn("append-only",q.stderr)
 if __name__=="__main__":unittest.main()

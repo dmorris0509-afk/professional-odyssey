@@ -1,7 +1,8 @@
+import os
 import json,unittest
 from urllib.request import Request,urlopen
 from urllib.error import HTTPError
-A="00000000-0000-0000-0000-000000000001";R="00000000-0000-0000-0000-000000000003";J="00000000-0000-0000-0000-000000000004";BASE="http://127.0.0.1:38765"
+A="00000000-0000-0000-0000-000000000001";R="00000000-0000-0000-0000-000000000003";J="00000000-0000-0000-0000-000000000004";BASE=f"http://127.0.0.1:{os.environ.get('PO_LOCAL_API_PORT', '38765')}"
 def call(method,path,who,data=None):
  h={"X-Dev-Player-ID":who};b=None
  if data is not None:h["Content-Type"]="application/json";b=json.dumps(data).encode()

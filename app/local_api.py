@@ -10,7 +10,7 @@ from app.export_package import package
 
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("PO_LOCAL_API_PORT", "38765"))
-DB_CONTAINER = "professional-odyssey-local-db"
+DB_CONTAINER = os.environ.get("PO_DB_CONTAINER", "professional-odyssey-local-db")
 DB_NAME = "professional_odyssey"
 DB_USER = "po_local"
 MISSIONS = {
