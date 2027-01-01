@@ -1,2 +1,7 @@
 __pycache__/
 *.py[cod]
+
+# Local development data
+.env
+.env.*
+!.env.example
