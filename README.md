@@ -34,3 +34,20 @@ Run the API integration tests after the database harness is running:
 ```sh
 python3 -m unittest tests.test_local_api -v
 ```
+
+## Local reviewer workspace (simulation only)
+
+With the local PostgreSQL harness and API running, open `http://127.0.0.1:38765/reviewer`.
+The reviewer page uses the third seeded identity and the local-only `X-Dev-Player-ID`
+test header. This is not authentication or production authorization. It can view
+unreviewed Mission 002 submissions and submit a scoped finding (`sufficient`,
+`insufficient`, or `inconclusive`) with rationale and limitations. Player test
+identities are denied access to reviewer routes. Review assessments are separate
+from achievement decisions; the endpoint explicitly creates no award. Do not
+deploy this reviewer page or use it with confidential material.
+
+Reviewer integration tests are included in:
+
+```sh
+python3 -m unittest discover -s tests -v
+```

@@ -89,11 +89,19 @@ create policy submissions_select_own on public.mission_submissions for select to
   using (player_id = auth.uid());
 create policy submissions_insert_own on public.mission_submissions for insert to authenticated
   with check (player_id = auth.uid());
+create policy submissions_reviewer_select_m002 on public.mission_submissions for select to authenticated
+  using (mission_id = '002' and exists (
+    select 1 from private.governance_roles r where r.user_id = auth.uid() and r.role_name = 'reviewer'
+  ));
 -- Submitted snapshots are immutable; withdrawal/revision requires a future
 -- controlled event path, not direct client mutation.
 
 create policy assessments_reviewer_select on public.review_assessments for select to authenticated
   using (exists (select 1 from private.governance_roles r where r.user_id = auth.uid() and r.role_name = 'reviewer'));
+create policy assessments_reviewer_insert on public.review_assessments for insert to authenticated
+  with check (reviewer_id = auth.uid()
+    and exists (select 1 from private.governance_roles r where r.user_id = auth.uid() and r.role_name = 'reviewer')
+    and exists (select 1 from public.mission_submissions s where s.id = submission_id and s.mission_id = '002'));
 create policy decisions_player_select on public.achievement_decisions for select to authenticated
   using (player_id = auth.uid());
 create policy decisions_adjudicator_select on public.achievement_decisions for select to authenticated
@@ -108,4 +116,5 @@ revoke all on public.profiles, public.mission_submissions,
   from anon, authenticated;
 grant select, insert, update on public.profiles to authenticated;
 grant select, insert on public.mission_submissions to authenticated;
-grant select on public.review_assessments, public.achievement_decisions to authenticated;
+grant select, insert on public.review_assessments to authenticated;
+grant select on public.achievement_decisions to authenticated;
