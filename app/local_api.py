@@ -6,6 +6,7 @@ import os
 import re
 import subprocess
 import uuid
+from app.export_package import package
 
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("PO_LOCAL_API_PORT", "38765"))
@@ -67,6 +68,37 @@ class Handler(BaseHTTPRequestHandler):
         player = self.identity()
         if not player:
             return self.send_json(400, {"error": "valid_local_dev_player_id_required"})
+        if self.path == "/api/export/player":
+            sql = r"""begin;
+select set_config('request.jwt.claim.sub', :'player_id', true) \gset
+set local role authenticated;
+select json_build_object(
+ 'profile', (select json_build_object('id',p.id,'display_name',p.display_name,'created_at',p.created_at) from public.profiles p where p.id=auth.uid()),
+ 'submissions', coalesce((select json_agg(json_build_object('id',s.id,'mission_id',s.mission_id,'mission_version',s.mission_version,'rubric_version',s.rubric_version,'content_snapshot',s.content_snapshot,'status',s.status,'submitted_at',s.submitted_at) order by s.submitted_at) from public.mission_submissions s),'[]'::json),
+ 'assessments', coalesce((select json_agg(json_build_object('id',a.id,'submission_id',a.submission_id,'rubric_version',a.rubric_version,'finding',a.finding,'rationale',a.rationale,'limitations',a.limitations,'reviewed_at',a.reviewed_at) order by a.reviewed_at) from public.review_assessments a join public.mission_submissions s on s.id=a.submission_id where s.player_id=auth.uid()),'[]'::json),
+ 'decisions', coalesce((select json_agg(json_build_object('id',d.id,'submission_id',d.submission_id,'assessment_id',d.assessment_id,'achievement_code',d.achievement_code,'receipt_version',d.receipt_version,'scope',d.scope,'exclusions',d.exclusions,'decision_status',d.decision_status,'workflow_status',d.workflow_status,'reason',d.reason,'decided_at',d.decided_at) order by d.decided_at) from public.achievement_decisions d where d.player_id=auth.uid()),'[]'::json),
+ 'appeals', coalesce((select json_agg(json_build_object('id',a.id,'decision_id',a.decision_id,'grounds',a.grounds,'requested_outcome',a.requested_outcome,'submitted_at',a.submitted_at,'review',(select json_build_object('outcome',r.outcome,'rationale',r.rationale,'reviewed_at',r.reviewed_at) from public.appeal_reviews r where r.appeal_id=a.id)) order by a.submitted_at) from public.achievement_appeals a where a.player_id=auth.uid()),'[]'::json),
+ 'corrections', coalesce((select json_agg(json_build_object('id',c.id,'original_decision_id',c.original_decision_id,'corrected_decision_status',c.corrected_decision_status,'corrected_scope',c.corrected_scope,'corrected_exclusions',c.corrected_exclusions,'reason',c.reason,'corrected_at',c.corrected_at) order by c.corrected_at) from public.decision_corrections c join public.achievement_decisions d on d.id=c.original_decision_id where d.player_id=auth.uid()),'[]'::json)
+)::text;
+commit;"""
+            try:
+                records = json.loads(psql(sql, {"player_id": player}) or "{}")
+                return self.send_json(200, package("player_portable_record", player, records))
+            except Exception:
+                return self.send_json(500, {"error": "local_database_error"})
+        if self.path == "/api/export/audit":
+            if player != "00000000-0000-0000-0000-000000000004":
+                return self.send_json(403, {"error": "local_adjudicator_identity_required"})
+            sql = r"""begin;
+select set_config('request.jwt.claim.sub', :'player_id', true) \gset
+set local role authenticated;
+select coalesce(json_agg(json_build_object('event_id',event_id,'entity_type',entity_type,'entity_id',entity_id,'event_type',event_type,'actor_id',actor_id,'occurred_at',occurred_at,'previous_event_hash',previous_event_hash,'event_hash',event_hash) order by occurred_at,event_id),'[]'::json)::text from public.governance_audit_events;
+commit;"""
+            try:
+                records = {"audit_event_metadata": json.loads(psql(sql, {"player_id": player}) or "[]")}
+                return self.send_json(200, package("adjudicator_audit_metadata", "governance_scope", records))
+            except Exception:
+                return self.send_json(500, {"error": "local_database_error"})
         if self.path == "/api/audit":
             if player != "00000000-0000-0000-0000-000000000004":
                 return self.send_json(403, {"error":"local_adjudicator_identity_required"})

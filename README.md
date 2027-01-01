@@ -105,3 +105,6 @@ objects or rebuild the ledger. The current local single-database implementation
 also does not provide externally anchored hashes, concurrency serialization,
 trusted time, or production-grade actor identity. Do not describe it as a
 certified or independently verified audit system.
+
+## Evidence export and verification
+See `docs/evidence-export-verification.md` for player-owned portable JSON exports, adjudicator-only audit metadata exports, and offline SHA-256 manifest verification. These packages are local simulation artifacts, not issuer-signed credentials.
