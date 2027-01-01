@@ -27,7 +27,7 @@ Start the local PostgreSQL harness, then start the loopback API:
 ./scripts/local/run-api.sh
 ```
 
-The API listens on `http://127.0.0.1:38765`. It accepts `X-Dev-Player-ID` only as a **test identity header** for two seeded local identities (`00000000-0000-0000-0000-000000000001` and `...0002`). This is not authentication and must never be exposed to a network or deployed. The API supports only Mission 001 and Mission 002; Mission 002 submissions remain pending scoped human review and no API route can create reviewer assessments or achievement decisions.
+The API listens on `http://127.0.0.1:38765`. It accepts `X-Dev-Player-ID` only as a **test identity header** for two seeded local identities (`00000000-0000-0000-0000-000000000001` and `...0002`). This is not authentication and must never be exposed to a network or deployed. The API supports only Mission 001 and Mission 002. Mission 002 submissions move through separate reviewer assessment and adjudicator decision steps; no automatic award is created.
 
 Run the API integration tests after the database harness is running:
 
@@ -51,3 +51,16 @@ Reviewer integration tests are included in:
 ```sh
 python3 -m unittest discover -s tests -v
 ```
+
+## Local adjudicator workspace (simulation only)
+
+With the local PostgreSQL harness and API running, open
+`http://127.0.0.1:38765/adjudicator`. The fourth seeded identity is a
+local-only adjudicator test identity, not an authenticated person or production
+role. The adjudicator queue exposes reviewed Mission 002 assessments that have
+no decision. An award is allowed only for a `sufficient` finding; a decision
+receipt records scope and explicit exclusions. A unique database constraint
+prevents more than one decision per assessment. Player identities cannot access
+adjudication routes. This is a local simulation only: do not use confidential
+material or deploy the page. Appeals, receipt supersession, and production
+identity/authorization remain unimplemented.

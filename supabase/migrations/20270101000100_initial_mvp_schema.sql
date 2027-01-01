@@ -62,6 +62,7 @@ create table if not exists public.achievement_decisions (
 create index if not exists mission_submissions_player_idx on public.mission_submissions(player_id, submitted_at desc);
 create index if not exists review_assessments_submission_idx on public.review_assessments(submission_id, reviewed_at desc);
 create index if not exists achievement_decisions_player_idx on public.achievement_decisions(player_id, decided_at desc);
+create unique index if not exists achievement_decisions_assessment_unique on public.achievement_decisions(assessment_id);
 
 alter table public.profiles enable row level security;
 alter table public.mission_submissions enable row level security;
@@ -93,6 +94,10 @@ create policy submissions_reviewer_select_m002 on public.mission_submissions for
   using (mission_id = '002' and exists (
     select 1 from private.governance_roles r where r.user_id = auth.uid() and r.role_name = 'reviewer'
   ));
+create policy submissions_adjudicator_select_m002 on public.mission_submissions for select to authenticated
+  using (mission_id = '002' and exists (
+    select 1 from private.governance_roles r where r.user_id = auth.uid() and r.role_name = 'adjudicator'
+  ));
 -- Submitted snapshots are immutable; withdrawal/revision requires a future
 -- controlled event path, not direct client mutation.
 
@@ -104,11 +109,20 @@ create policy assessments_reviewer_insert on public.review_assessments for inser
     and exists (select 1 from public.mission_submissions s where s.id = submission_id and s.mission_id = '002'));
 create policy decisions_player_select on public.achievement_decisions for select to authenticated
   using (player_id = auth.uid());
+create policy assessments_adjudicator_select on public.review_assessments for select to authenticated
+  using (exists (select 1 from private.governance_roles r where r.user_id = auth.uid() and r.role_name = 'adjudicator'));
 create policy decisions_adjudicator_select on public.achievement_decisions for select to authenticated
   using (exists (select 1 from private.governance_roles r where r.user_id = auth.uid() and r.role_name = 'adjudicator'));
+create policy decisions_adjudicator_insert on public.achievement_decisions for insert to authenticated
+  with check (decided_by = auth.uid()
+    and exists (select 1 from private.governance_roles r where r.user_id = auth.uid() and r.role_name = 'adjudicator')
+    and exists (select 1 from public.review_assessments a
+      where a.id = achievement_decisions.assessment_id
+        and a.submission_id = achievement_decisions.submission_id
+        and (achievement_decisions.decision_status <> 'awarded' or a.finding = 'sufficient')));
 
--- No client insert/update/delete policies for assessments or decisions.
--- Controlled server-side review/adjudication paths are intentionally deferred.
+-- Reviewer/adjudicator writes are limited to their own role and scoped records.
+-- Appeals and receipt supersession remain future controlled workflows.
 
 -- Explicit least-privilege grants. Do not rely on project default privileges.
 revoke all on public.profiles, public.mission_submissions,
@@ -117,4 +131,4 @@ revoke all on public.profiles, public.mission_submissions,
 grant select, insert, update on public.profiles to authenticated;
 grant select, insert on public.mission_submissions to authenticated;
 grant select, insert on public.review_assessments to authenticated;
-grant select on public.achievement_decisions to authenticated;
+grant select, insert on public.achievement_decisions to authenticated;

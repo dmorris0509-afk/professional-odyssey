@@ -24,5 +24,5 @@ if [ "$(docker exec "$NAME" psql -At -U po_local -d professional_odyssey -c "sel
 else
   echo "Existing local schema detected; skipping one-time initial migration."
 fi
-docker exec "$NAME" psql -v ON_ERROR_STOP=1 -U po_local -d professional_odyssey -c "grant select, insert, update on public.profiles to authenticated; grant select, insert on public.mission_submissions to authenticated; grant select on public.review_assessments, public.achievement_decisions to authenticated;"
+docker exec "$NAME" psql -v ON_ERROR_STOP=1 -U po_local -d professional_odyssey -c "grant select, insert, update on public.profiles to authenticated; grant select, insert on public.mission_submissions to authenticated; grant select, insert on public.review_assessments, public.achievement_decisions to authenticated;"
 docker exec -i "$NAME" psql -v ON_ERROR_STOP=1 -U po_local -d professional_odyssey < scripts/local/verify.sql

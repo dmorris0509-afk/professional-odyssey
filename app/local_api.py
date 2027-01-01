@@ -48,13 +48,14 @@ class Handler(BaseHTTPRequestHandler):
                 "00000000-0000-0000-0000-000000000001",
                 "00000000-0000-0000-0000-000000000002",
                 "00000000-0000-0000-0000-000000000003",
+                "00000000-0000-0000-0000-000000000004",
             } else None
         except (ValueError, AttributeError):
             return None
 
     def do_GET(self):
-        if self.path in {"/", "/reviewer"}:
-            filename = "local_reviewer.html" if self.path == "/reviewer" else "local_player.html"
+        if self.path in {"/", "/reviewer", "/adjudicator"}:
+            filename = "local_reviewer.html" if self.path == "/reviewer" else ("local_adjudicator.html" if self.path == "/adjudicator" else "local_player.html")
             page = Path(__file__).with_name(filename).read_bytes()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -66,6 +67,22 @@ class Handler(BaseHTTPRequestHandler):
         player = self.identity()
         if not player:
             return self.send_json(400, {"error": "valid_local_dev_player_id_required"})
+        if self.path == "/api/adjudication/assessments":
+            if player != "00000000-0000-0000-0000-000000000004":
+                return self.send_json(403, {"error": "local_adjudicator_identity_required"})
+            sql = r"""begin;
+select set_config('request.jwt.claim.sub', :'player_id', true) \gset
+set local role authenticated;
+select coalesce(json_agg(json_build_object('assessment_id',a.id,'submission_id',a.submission_id,'player_id',s.player_id,'finding',a.finding,'rationale',a.rationale,'limitations',a.limitations,'rubric_version',a.rubric_version,'reviewed_at',a.reviewed_at) order by a.reviewed_at),'[]'::json)::text
+from public.review_assessments a join public.mission_submissions s on s.id=a.submission_id
+where a.finding in ('sufficient','insufficient','inconclusive')
+and not exists(select 1 from public.achievement_decisions d where d.assessment_id=a.id);
+commit;"""
+            try:
+                rows=psql(sql,{"player_id":player})
+                return self.send_json(200,{"mode":"local_simulation_only","adjudication_queue":json.loads(rows or "[]")})
+            except Exception:
+                return self.send_json(500,{"error":"local_database_error"})
         if self.path == "/api/review/submissions":
             if player != "00000000-0000-0000-0000-000000000003":
                 return self.send_json(403, {"error": "local_reviewer_identity_required"})
@@ -95,6 +112,46 @@ commit;"""
             return self.send_json(500, {"error": "local_database_error"})
 
     def do_POST(self):
+        if self.path == "/api/adjudication/decisions":
+            player=self.identity()
+            adjudicator="00000000-0000-0000-0000-000000000004"
+            if player != adjudicator:
+                return self.send_json(403,{"error":"local_adjudicator_identity_required"})
+            try:
+                length=int(self.headers.get("Content-Length","0"))
+                if length<2 or length>12000:
+                    return self.send_json(400,{"error":"invalid_body_size"})
+                data=json.loads(self.rfile.read(length))
+                required={"assessment_id","decision_status","reason"}
+                if not isinstance(data,dict) or set(data)!=required:
+                    return self.send_json(400,{"error":"required_fields_mismatch"})
+                if data["decision_status"] not in {"awarded","not_awarded"}:
+                    return self.send_json(400,{"error":"invalid_decision_status"})
+                if not isinstance(data["assessment_id"],str) or not isinstance(data["reason"],str) or not data["reason"].strip() or len(data["reason"])>8000:
+                    return self.send_json(400,{"error":"invalid_decision_fields"})
+                uuid.UUID(data["assessment_id"])
+                sql = r"""begin;
+select set_config('request.jwt.claim.sub', :'player_id', true) \gset
+set local role authenticated;
+insert into public.achievement_decisions(submission_id,assessment_id,player_id,achievement_code,receipt_version,scope,exclusions,decision_status,decided_by,reason)
+select a.submission_id,a.id,s.player_id,'ASSUMPTION_TEST_ARTIFACT_REVIEWED','receipt-v1',
+'Scoped human review of the submitted Mission 002 artifact against rubric ' || a.rubric_version,
+'Does not establish market demand, IP ownership, revenue, customer claims, business competence, or independently verified real-world outcomes.',
+:'decision_status',auth.uid(),:'reason'
+from public.review_assessments a join public.mission_submissions s on s.id=a.submission_id
+where a.id=:'assessment_id'
+and (:'decision_status' <> 'awarded' or a.finding='sufficient')
+on conflict (assessment_id) do nothing
+returning json_build_object('id',id,'assessment_id',assessment_id,'submission_id',submission_id,'decision_status',decision_status,'workflow_status',workflow_status,'achievement_code',achievement_code,'scope',scope,'exclusions',exclusions,'reason',reason,'decided_at',decided_at)::text;
+commit;"""
+                receipt=psql(sql,{"player_id":player,"assessment_id":data["assessment_id"],"decision_status":data["decision_status"],"reason":data["reason"]})
+                if not receipt:
+                    return self.send_json(409,{"error":"assessment_not_found_or_award_requires_sufficient_finding"})
+                return self.send_json(201,{"mode":"local_simulation_only","decision":json.loads(receipt)})
+            except (ValueError,json.JSONDecodeError):
+                return self.send_json(400,{"error":"invalid_json_or_assessment_id"})
+            except Exception:
+                return self.send_json(500,{"error":"local_database_error"})
         if self.path == "/api/review/assessments":
             player = self.identity()
             reviewer = "00000000-0000-0000-0000-000000000003"
