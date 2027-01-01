@@ -67,6 +67,19 @@ class Handler(BaseHTTPRequestHandler):
         player = self.identity()
         if not player:
             return self.send_json(400, {"error": "valid_local_dev_player_id_required"})
+        if self.path == "/api/audit":
+            if player != "00000000-0000-0000-0000-000000000004":
+                return self.send_json(403, {"error":"local_adjudicator_identity_required"})
+            sql = r"""begin;
+select set_config('request.jwt.claim.sub', :'player_id', true) \gset
+set local role authenticated;
+select coalesce(json_agg(json_build_object('event_id',event_id,'entity_type',entity_type,'entity_id',entity_id,'event_type',event_type,'actor_id',actor_id,'occurred_at',occurred_at,'details',details,'previous_event_hash',previous_event_hash,'event_hash',event_hash) order by occurred_at,event_id),'[]'::json)::text from public.governance_audit_events;
+commit;"""
+            try:
+                rows=psql(sql,{"player_id":player})
+                return self.send_json(200,{"mode":"local_simulation_only","audit_events":json.loads(rows or "[]")})
+            except Exception:
+                return self.send_json(500,{"error":"local_database_error"})
         if self.path == "/api/appeals":
             sql = r"""begin;
 select set_config('request.jwt.claim.sub', :'player_id', true) \gset

@@ -25,5 +25,6 @@ else
   echo "Existing local schema detected; skipping one-time initial migration."
 fi
 docker exec -i "$NAME" psql -v ON_ERROR_STOP=1 -U po_local -d professional_odyssey < supabase/migrations/20270101000200_appeals_and_corrections.sql
+docker exec -i "$NAME" psql -v ON_ERROR_STOP=1 -U po_local -d professional_odyssey < supabase/migrations/20270101000300_governance_audit_trail.sql
 docker exec "$NAME" psql -v ON_ERROR_STOP=1 -U po_local -d professional_odyssey -c "grant select, insert, update on public.profiles to authenticated; grant select, insert on public.mission_submissions to authenticated; grant select, insert on public.review_assessments, public.achievement_decisions to authenticated;"
 docker exec -i "$NAME" psql -v ON_ERROR_STOP=1 -U po_local -d professional_odyssey < scripts/local/verify.sql

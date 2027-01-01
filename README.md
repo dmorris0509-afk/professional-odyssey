@@ -86,3 +86,22 @@ and corrections are separate records with restrictive foreign keys and RLS
 policies. This is still a local simulation using fixed test identity headers,
 not production authentication, legal appeal administration, or an externally
 verified achievement system. Do not enter confidential information.
+
+## Governance audit trail (local simulation only)
+
+The local database now writes audit events automatically for inserts, updates,
+and deletes affecting mission submissions, review assessments, achievement
+decisions, appeals, appeal reviews, and decision corrections. Each event records
+the entity, operation, actor available from the local request context, timestamp,
+a JSON snapshot, the prior event hash, and a SHA-256 event hash.
+
+The adjudicator workspace exposes the chronological event ledger. Player
+identities cannot read the global ledger. Database triggers reject updates and
+deletes to audit-event rows, and the table grants no client write privileges.
+
+**Integrity limitation:** the hash chain is tamper-evident, not independently
+tamper-proof. A database owner or privileged operator could alter database
+objects or rebuild the ledger. The current local single-database implementation
+also does not provide externally anchored hashes, concurrency serialization,
+trusted time, or production-grade actor identity. Do not describe it as a
+certified or independently verified audit system.
