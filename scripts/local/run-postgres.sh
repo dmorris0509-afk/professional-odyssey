@@ -17,6 +17,12 @@ for i in $(seq 1 30); do
   sleep 1
 done
 docker exec -i "$NAME" psql -v ON_ERROR_STOP=1 -U po_local -d professional_odyssey < scripts/local/bootstrap.sql
-docker exec -i "$NAME" psql -v ON_ERROR_STOP=1 -U po_local -d professional_odyssey < supabase/migrations/20270101000100_initial_mvp_schema.sql
+# Apply the initial schema only on an empty local database. Do not replay DDL
+# and recreate policies on an existing development volume.
+if [ "$(docker exec "$NAME" psql -At -U po_local -d professional_odyssey -c "select to_regclass('public.profiles') is null")" = "t" ]; then
+  docker exec -i "$NAME" psql -v ON_ERROR_STOP=1 -U po_local -d professional_odyssey < supabase/migrations/20270101000100_initial_mvp_schema.sql
+else
+  echo "Existing local schema detected; skipping one-time initial migration."
+fi
 docker exec "$NAME" psql -v ON_ERROR_STOP=1 -U po_local -d professional_odyssey -c "grant select, insert, update on public.profiles to authenticated; grant select, insert on public.mission_submissions to authenticated; grant select on public.review_assessments, public.achievement_decisions to authenticated;"
 docker exec -i "$NAME" psql -v ON_ERROR_STOP=1 -U po_local -d professional_odyssey < scripts/local/verify.sql
