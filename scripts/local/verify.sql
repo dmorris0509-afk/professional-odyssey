@@ -1,17 +1,22 @@
 \set ON_ERROR_STOP on
 begin;
+delete from public.decision_corrections;
+delete from public.appeal_reviews;
+delete from public.achievement_appeals;
 delete from public.achievement_decisions where player_id in ('00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002');
 delete from public.review_assessments where reviewer_id in ('00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000003');
 delete from public.mission_submissions where player_id in ('00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002');
 insert into auth.users(id) values
  ('00000000-0000-0000-0000-000000000001'),
  ('00000000-0000-0000-0000-000000000002'),
- ('00000000-0000-0000-0000-000000000003') on conflict do nothing;
+ ('00000000-0000-0000-0000-000000000003'),
+ ('00000000-0000-0000-0000-000000000004') on conflict do nothing;
 insert into public.profiles(id,display_name) values
  ('00000000-0000-0000-0000-000000000001','Player A'),
  ('00000000-0000-0000-0000-000000000002','Player B') on conflict do nothing;
 insert into private.governance_roles(user_id,role_name,granted_by) values
- ('00000000-0000-0000-0000-000000000003','reviewer','00000000-0000-0000-0000-000000000003') on conflict do nothing;
+ ('00000000-0000-0000-0000-000000000003','reviewer','00000000-0000-0000-0000-000000000003'),
+ ('00000000-0000-0000-0000-000000000004','adjudicator','00000000-0000-0000-0000-000000000004') on conflict do nothing;
 
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
 set local role authenticated;

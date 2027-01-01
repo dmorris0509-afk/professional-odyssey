@@ -64,3 +64,25 @@ prevents more than one decision per assessment. Player identities cannot access
 adjudication routes. This is a local simulation only: do not use confidential
 material or deploy the page. Appeals, receipt supersession, and production
 identity/authorization remain unimplemented.
+
+## Appeals and receipt corrections (local simulation only)
+
+Players can view their own achievement decisions on the local player page and
+submit an appeal with grounds and a requested outcome. An appeal is available
+only for a decision belonging to that simulated player. The original decision
+is not edited when an appeal is submitted.
+
+The adjudicator page includes a separate appeal queue. An adjudicator may record
+one of three outcomes:
+
+- `upheld`: the original decision stands.
+- `reopened`: further review is required; this local build records the outcome
+  but does not implement a second review cycle.
+- `corrected`: an append-only correction record stores the corrected status,
+  scope, exclusions, and rationale, linked to the original decision.
+
+The original achievement decision remains unchanged. Appeals, appeal reviews,
+and corrections are separate records with restrictive foreign keys and RLS
+policies. This is still a local simulation using fixed test identity headers,
+not production authentication, legal appeal administration, or an externally
+verified achievement system. Do not enter confidential information.

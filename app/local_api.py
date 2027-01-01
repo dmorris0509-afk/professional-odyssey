@@ -67,6 +67,33 @@ class Handler(BaseHTTPRequestHandler):
         player = self.identity()
         if not player:
             return self.send_json(400, {"error": "valid_local_dev_player_id_required"})
+        if self.path == "/api/appeals":
+            sql = r"""begin;
+select set_config('request.jwt.claim.sub', :'player_id', true) \gset
+set local role authenticated;
+select coalesce(json_agg(json_build_object('id',a.id,'decision_id',a.decision_id,'grounds',a.grounds,'requested_outcome',a.requested_outcome,'submitted_at',a.submitted_at,'review',(
+ select json_build_object('outcome',r.outcome,'rationale',r.rationale,'reviewed_at',r.reviewed_at)
+ from public.appeal_reviews r where r.appeal_id=a.id
+)) order by a.submitted_at desc),'[]'::json)::text
+from public.achievement_appeals a;
+commit;"""
+            try:
+                rows=psql(sql,{"player_id":player})
+                return self.send_json(200,{"appeals":json.loads(rows or "[]")})
+            except Exception:
+                return self.send_json(500,{"error":"local_database_error"})
+        if self.path == "/api/adjudication/appeals":
+            if player!="00000000-0000-0000-0000-000000000004":return self.send_json(403,{"error":"local_adjudicator_identity_required"})
+            sql=r"""begin;
+select set_config('request.jwt.claim.sub', :'player_id', true) \gset
+set local role authenticated;
+select coalesce(json_agg(json_build_object('id',a.id,'decision_id',a.decision_id,'player_id',a.player_id,'grounds',a.grounds,'requested_outcome',a.requested_outcome,'submitted_at',a.submitted_at) order by a.submitted_at),'[]'::json)::text
+from public.achievement_appeals a where not exists(select 1 from public.appeal_reviews r where r.appeal_id=a.id);
+commit;"""
+            try:
+                rows=psql(sql,{"player_id":player})
+                return self.send_json(200,{"appeals":json.loads(rows or "[]")})
+            except Exception:return self.send_json(500,{"error":"local_database_error"})
         if self.path == "/api/adjudication/assessments":
             if player != "00000000-0000-0000-0000-000000000004":
                 return self.send_json(403, {"error": "local_adjudicator_identity_required"})
@@ -98,6 +125,16 @@ commit;"""
                 return self.send_json(200, {"mode": "local_simulation_only", "review_queue": json.loads(rows or "[]")})
             except Exception:
                 return self.send_json(500, {"error": "local_database_error"})
+        if self.path == "/api/decisions":
+            sql=r"""begin;
+select set_config('request.jwt.claim.sub', :'player_id', true) \gset
+set local role authenticated;
+select coalesce(json_agg(json_build_object('id',d.id,'decision_status',d.decision_status,'scope',d.scope,'exclusions',d.exclusions,'reason',d.reason,'decided_at',d.decided_at,'appealed',exists(select 1 from public.achievement_appeals a where a.decision_id=d.id)) order by d.decided_at desc),'[]'::json)::text from public.achievement_decisions d;
+commit;"""
+            try:
+                rows=psql(sql,{"player_id":player})
+                return self.send_json(200,{"decisions":json.loads(rows or "[]")})
+            except Exception:return self.send_json(500,{"error":"local_database_error"})
         if self.path != "/api/submissions":
             return self.send_json(404, {"error": "not_found"})
         sql = r"""begin;
@@ -112,6 +149,79 @@ commit;"""
             return self.send_json(500, {"error": "local_database_error"})
 
     def do_POST(self):
+        if self.path == "/api/appeals":
+            player=self.identity()
+            if not player:
+                return self.send_json(400,{"error":"valid_local_dev_player_id_required"})
+            try:
+                length=int(self.headers.get("Content-Length","0"))
+                if length<2 or length>12000:return self.send_json(400,{"error":"invalid_body_size"})
+                data=json.loads(self.rfile.read(length))
+                if not isinstance(data,dict) or set(data)!={"decision_id","grounds","requested_outcome"}:return self.send_json(400,{"error":"required_fields_mismatch"})
+                if any(not isinstance(data[k],str) or not data[k].strip() or len(data[k])>8000 for k in data):return self.send_json(400,{"error":"invalid_appeal_fields"})
+                uuid.UUID(data["decision_id"])
+                sql=r"""begin;
+select set_config('request.jwt.claim.sub', :'player_id', true) \gset
+set local role authenticated;
+insert into public.achievement_appeals(decision_id,player_id,grounds,requested_outcome)
+select id,auth.uid(),:'grounds',:'requested_outcome' from public.achievement_decisions
+where id=:'decision_id' and player_id=auth.uid()
+returning json_build_object('id',id,'decision_id',decision_id,'submitted_at',submitted_at)::text;
+commit;"""
+                result=psql(sql,{"player_id":player,"decision_id":data["decision_id"],"grounds":data["grounds"],"requested_outcome":data["requested_outcome"]})
+                if not result:return self.send_json(404,{"error":"owned_decision_not_found"})
+                return self.send_json(201,{"appeal":json.loads(result),"original_decision_unchanged":True})
+            except (ValueError,json.JSONDecodeError):return self.send_json(400,{"error":"invalid_json_or_decision_id"})
+            except Exception:return self.send_json(500,{"error":"local_database_error"})
+        if self.path == "/api/adjudication/appeals":
+            player=self.identity()
+            if player!="00000000-0000-0000-0000-000000000004":return self.send_json(403,{"error":"local_adjudicator_identity_required"})
+            sql=r"""begin;
+select set_config('request.jwt.claim.sub', :'player_id', true) \gset
+set local role authenticated;
+select coalesce(json_agg(json_build_object('id',a.id,'decision_id',a.decision_id,'player_id',a.player_id,'grounds',a.grounds,'requested_outcome',a.requested_outcome,'submitted_at',a.submitted_at) order by a.submitted_at),'[]'::json)::text
+from public.achievement_appeals a where not exists(select 1 from public.appeal_reviews r where r.appeal_id=a.id);
+commit;"""
+            try:
+                rows=psql(sql,{"player_id":player})
+                return self.send_json(200,{"appeals":json.loads(rows or "[]")})
+            except Exception:return self.send_json(500,{"error":"local_database_error"})
+        if self.path == "/api/adjudication/appeal-reviews":
+            player=self.identity()
+            if player!="00000000-0000-0000-0000-000000000004":return self.send_json(403,{"error":"local_adjudicator_identity_required"})
+            try:
+                length=int(self.headers.get("Content-Length","0"))
+                if length<2 or length>12000:return self.send_json(400,{"error":"invalid_body_size"})
+                data=json.loads(self.rfile.read(length))
+                required={"appeal_id","outcome","rationale","corrected_decision_status","corrected_scope","corrected_exclusions"}
+                if not isinstance(data,dict) or set(data)!=required:return self.send_json(400,{"error":"required_fields_mismatch"})
+                if data["outcome"] not in {"upheld","reopened","corrected"}:return self.send_json(400,{"error":"invalid_appeal_outcome"})
+                if data["outcome"]=="corrected" and data["corrected_decision_status"] not in {"awarded","not_awarded"}:return self.send_json(400,{"error":"corrected_status_required"})
+                if any(not isinstance(data[k],str) or (data["outcome"]!="reopened" and not data[k].strip()) or len(data[k])>8000 for k in required if k!="appeal_id"):return self.send_json(400,{"error":"invalid_appeal_review_fields"})
+                uuid.UUID(data["appeal_id"])
+                sql=r"""begin;
+select set_config('request.jwt.claim.sub', :'player_id', true) \gset
+set local role authenticated;
+with new_review as (
+ insert into public.appeal_reviews(appeal_id,adjudicator_id,outcome,rationale)
+ select id,auth.uid(),:'outcome',:'rationale' from public.achievement_appeals where id=:'appeal_id'
+ returning id,appeal_id
+), correction as (
+ insert into public.decision_corrections(appeal_review_id,original_decision_id,corrected_decision_status,corrected_scope,corrected_exclusions,reason)
+ select nr.id,a.decision_id,:'corrected_decision_status',:'corrected_scope',:'corrected_exclusions',:'rationale'
+ from new_review nr join public.achievement_appeals a on a.id=nr.appeal_id
+ where :'outcome'='corrected'
+ returning id,original_decision_id,corrected_decision_status
+)
+select json_build_object('appeal_review_id',nr.id,'appeal_id',nr.appeal_id,'outcome',:'outcome','correction',(
+ select json_build_object('id',c.id,'original_decision_id',c.original_decision_id,'corrected_decision_status',c.corrected_decision_status) from correction c
+))::text from new_review nr;
+commit;"""
+                result=psql(sql,{"player_id":player,"appeal_id":data["appeal_id"],"outcome":data["outcome"],"rationale":data["rationale"],"corrected_decision_status":data["corrected_decision_status"],"corrected_scope":data["corrected_scope"],"corrected_exclusions":data["corrected_exclusions"]})
+                if not result:return self.send_json(404,{"error":"appeal_not_found_or_already_reviewed"})
+                return self.send_json(201,{"appeal_review":json.loads(result),"original_decision_preserved":True})
+            except (ValueError,json.JSONDecodeError):return self.send_json(400,{"error":"invalid_json_or_appeal_id"})
+            except Exception:return self.send_json(500,{"error":"local_database_error"})
         if self.path == "/api/adjudication/decisions":
             player=self.identity()
             adjudicator="00000000-0000-0000-0000-000000000004"

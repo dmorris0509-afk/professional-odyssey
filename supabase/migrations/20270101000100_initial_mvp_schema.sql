@@ -59,6 +59,35 @@ create table if not exists public.achievement_decisions (
   decided_at timestamptz not null default now()
 );
 
+create table if not exists public.achievement_appeals (
+  id uuid primary key default gen_random_uuid(),
+  decision_id uuid not null references public.achievement_decisions(id) on delete restrict,
+  player_id uuid not null references auth.users(id) on delete restrict,
+  grounds text not null check (length(grounds) between 1 and 8000),
+  requested_outcome text not null check (length(requested_outcome) between 1 and 2000),
+  submitted_at timestamptz not null default now()
+);
+
+create table if not exists public.appeal_reviews (
+  id uuid primary key default gen_random_uuid(),
+  appeal_id uuid not null unique references public.achievement_appeals(id) on delete restrict,
+  adjudicator_id uuid not null references auth.users(id) on delete restrict,
+  outcome text not null check (outcome in ('upheld','reopened','corrected')),
+  rationale text not null check (length(rationale) between 1 and 8000),
+  reviewed_at timestamptz not null default now()
+);
+
+create table if not exists public.decision_corrections (
+  id uuid primary key default gen_random_uuid(),
+  appeal_review_id uuid not null unique references public.appeal_reviews(id) on delete restrict,
+  original_decision_id uuid not null references public.achievement_decisions(id) on delete restrict,
+  corrected_decision_status text not null check (corrected_decision_status in ('awarded','not_awarded')),
+  corrected_scope text not null,
+  corrected_exclusions text not null,
+  reason text not null check (length(reason) between 1 and 8000),
+  corrected_at timestamptz not null default now()
+);
+
 create index if not exists mission_submissions_player_idx on public.mission_submissions(player_id, submitted_at desc);
 create index if not exists review_assessments_submission_idx on public.review_assessments(submission_id, reviewed_at desc);
 create index if not exists achievement_decisions_player_idx on public.achievement_decisions(player_id, decided_at desc);
@@ -121,14 +150,42 @@ create policy decisions_adjudicator_insert on public.achievement_decisions for i
         and a.submission_id = achievement_decisions.submission_id
         and (achievement_decisions.decision_status <> 'awarded' or a.finding = 'sufficient')));
 
+create policy appeals_player_select on public.achievement_appeals for select to authenticated
+  using (player_id = auth.uid());
+create policy appeals_player_insert on public.achievement_appeals for insert to authenticated
+  with check (player_id = auth.uid() and exists (
+    select 1 from public.achievement_decisions d
+    where d.id = decision_id and d.player_id = auth.uid()
+  ));
+create policy appeals_adjudicator_select on public.achievement_appeals for select to authenticated
+  using (exists (select 1 from private.governance_roles r where r.user_id=auth.uid() and r.role_name='adjudicator'));
+create policy appeal_reviews_player_select on public.appeal_reviews for select to authenticated
+  using (exists (select 1 from public.achievement_appeals a where a.id=appeal_id and a.player_id=auth.uid()));
+create policy appeal_reviews_adjudicator_select on public.appeal_reviews for select to authenticated
+  using (exists (select 1 from private.governance_roles r where r.user_id=auth.uid() and r.role_name='adjudicator'));
+create policy appeal_reviews_adjudicator_insert on public.appeal_reviews for insert to authenticated
+  with check (adjudicator_id=auth.uid() and exists (
+    select 1 from private.governance_roles r where r.user_id=auth.uid() and r.role_name='adjudicator'
+  ));
+create policy corrections_player_select on public.decision_corrections for select to authenticated
+  using (exists (select 1 from public.achievement_decisions d where d.id=original_decision_id and d.player_id=auth.uid()));
+create policy corrections_adjudicator_select on public.decision_corrections for select to authenticated
+  using (exists (select 1 from private.governance_roles r where r.user_id=auth.uid() and r.role_name='adjudicator'));
+create policy corrections_adjudicator_insert on public.decision_corrections for insert to authenticated
+  with check (exists (select 1 from private.governance_roles r where r.user_id=auth.uid() and r.role_name='adjudicator'));
+
 -- Reviewer/adjudicator writes are limited to their own role and scoped records.
 -- Appeals and receipt supersession remain future controlled workflows.
 
 -- Explicit least-privilege grants. Do not rely on project default privileges.
 revoke all on public.profiles, public.mission_submissions,
-  public.review_assessments, public.achievement_decisions
+  public.review_assessments, public.achievement_decisions,
+  public.achievement_appeals, public.appeal_reviews, public.decision_corrections
   from anon, authenticated;
 grant select, insert, update on public.profiles to authenticated;
 grant select, insert on public.mission_submissions to authenticated;
 grant select, insert on public.review_assessments to authenticated;
 grant select, insert on public.achievement_decisions to authenticated;
+grant select, insert on public.achievement_appeals to authenticated;
+grant select, insert on public.appeal_reviews to authenticated;
+grant select, insert on public.decision_corrections to authenticated;
