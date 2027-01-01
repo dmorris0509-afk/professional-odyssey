@@ -1,6 +1,7 @@
 """Loopback-only development API. X-Dev-Player-ID is NOT authentication."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+from pathlib import Path
 import os
 import re
 import subprocess
@@ -51,6 +52,15 @@ class Handler(BaseHTTPRequestHandler):
             return None
 
     def do_GET(self):
+        if self.path == "/":
+            page = Path(__file__).with_name("local_player.html").read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(page)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(page)
+            return
         if self.path != "/api/submissions":
             return self.send_json(404, {"error": "not_found"})
         player = self.identity()
