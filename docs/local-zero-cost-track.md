@@ -19,9 +19,10 @@ Availability on this MacBook does not establish that a component is configured, 
 2. Build a local-only PostgreSQL development database using the already available Docker image; bind it to localhost only and do not expose it publicly.
 3. Add versioned SQL migrations and test them against the local database.
 4. Validate ownership, immutable submission snapshots, mission/version constraints, and negative access paths.
-5. Keep reviewer assessment and achievement adjudication unavailable until a trusted reviewer identity and controlled authorization path are implemented and tested.
-6. Keep the browser prototype's localStorage behavior clearly disclosed until an authenticated backend is actually connected.
-7. Reassess hosted deployment only after cost, privacy, security, backup, and retention requirements are satisfied.
+5. Build a loopback-only local API using explicit simulated player identities; never treat the test identity header as authentication.
+6. Keep reviewer assessment and achievement adjudication unavailable until a trusted reviewer identity and controlled authorization path are implemented and tested.
+7. Keep the browser prototype's localStorage behavior clearly disclosed until an authenticated backend is actually connected.
+8. Reassess hosted deployment only after cost, privacy, security, backup, and retention requirements are satisfied.
 
 ## Explicit safeguards
 - Never use the CORI or constitutional-system Supabase projects for this product.
@@ -33,3 +34,9 @@ Availability on this MacBook does not establish that a component is configured, 
 
 ## Current state
 The repository was found on branch `feature/mvp-0.2-persistence-review-contract` with a clean working tree. Docker Engine and a PostgreSQL 16 Alpine image are present. Supabase CLI and pytest were not found in the initial command check. No container, database, migration, or cloud resource was created by this inspection.
+
+
+## Local API status
+A Python standard-library API now runs on `127.0.0.1:38765` and writes to the local PostgreSQL database under the existing RLS policies. It supports Mission 001 and Mission 002 submissions plus owner-scoped listing. The `X-Dev-Player-ID` header is a local simulation mechanism restricted to two seeded test IDs; it is not authentication. Reviewer and adjudicator endpoints do not exist.
+
+The API integration tests exercise owner isolation, both mission payload contracts, rejection of Mission 003, malformed payload rejection, and missing identity rejection. This remains local development only.

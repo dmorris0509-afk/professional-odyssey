@@ -1,5 +1,8 @@
 \set ON_ERROR_STOP on
 begin;
+delete from public.achievement_decisions where player_id in ('00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002');
+delete from public.review_assessments where reviewer_id in ('00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000003');
+delete from public.mission_submissions where player_id in ('00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002');
 insert into auth.users(id) values
  ('00000000-0000-0000-0000-000000000001'),
  ('00000000-0000-0000-0000-000000000002'),
@@ -13,7 +16,7 @@ insert into private.governance_roles(user_id,role_name,granted_by) values
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
 set local role authenticated;
 do $$ begin
- if (select count(*) from public.profiles) <> 1 or (select count(*) from public.profiles where display_name='Player A') <> 1 then raise exception 'FAIL: Player A profile isolation'; end if;
+ if (select count(*) from public.profiles) <> 1 or (select count(*) from public.profiles where display_name='Local Player A') <> 1 then raise exception 'FAIL: Player A profile isolation'; end if;
 end $$;
 insert into public.mission_submissions(player_id,mission_id,mission_version,rubric_version,content_snapshot)
  values ('00000000-0000-0000-0000-000000000001','001','001-v1','001-r1','{"objective":"player-a"}');
@@ -49,7 +52,7 @@ reset role;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',true);
 set local role authenticated;
 do $$ begin
- if (select count(*) from public.profiles) <> 1 or (select count(*) from public.profiles where display_name='Player B') <> 1 then raise exception 'FAIL: Player B profile isolation'; end if;
+ if (select count(*) from public.profiles) <> 1 or (select count(*) from public.profiles where display_name='Local Player B') <> 1 then raise exception 'FAIL: Player B profile isolation'; end if;
  if (select count(*) from public.mission_submissions) <> 0 then raise exception 'FAIL: Player B read Player A submission'; end if;
 end $$;
 reset role;
