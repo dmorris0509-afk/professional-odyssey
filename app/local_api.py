@@ -467,6 +467,8 @@ commit;"""
 
 
 if __name__ == "__main__":
+    if os.environ.get("PO_ENABLE_DEV_IDENTITY") == "1" and HOST not in {"127.0.0.1", "::1", "localhost"}:
+        raise SystemExit("Refusing to start: development identity is permitted only on loopback.")
     print(f"LOCAL SIMULATION ONLY — listening on http://{HOST}:{PORT}", flush=True)
     print("X-Dev-Player-ID is a test identity header, not authentication.", flush=True)
     ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()
