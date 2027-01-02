@@ -6,7 +6,7 @@ as $$
 declare v_id uuid;
 begin
  if auth.uid() is null or not (private.po_has_active_role('reviewer') or private.po_has_active_role('adjudicator')) then raise exception 'privileged role required'; end if;
- if p_case_type not in ('submission_review','achievement_adjudication','appeal_review') or p_status not in ('none_declared','conflict_declared','review_required') or length(trim(p_declaration)) not between 1 and 4000 then raise exception 'invalid declaration'; end if;
+ if p_case_type not in ('submission_review','achievement_adjudication','appeal_review') or p_status not in ('conflict_declared','review_required') or length(trim(p_declaration)) not between 1 and 4000 then raise exception 'invalid declaration'; end if;
  if not exists(select 1 from private.case_assignments a where a.case_type=p_case_type and a.case_id=p_case_id and a.assignee_user_id=auth.uid() and a.status='active' and a.revoked_at is null and a.assigned_at<=now() and (a.valid_until is null or a.valid_until>now())) then raise exception 'active assignment required'; end if;
  if exists(select 1 from private.conflict_declarations c where c.case_type=p_case_type and c.case_id=p_case_id and c.user_id=auth.uid() and c.resolved_at is null) then raise exception 'unresolved declaration exists'; end if;
  insert into private.conflict_declarations(case_type,case_id,user_id,conflict_status,declaration) values(p_case_type,p_case_id,auth.uid(),p_status,p_declaration) returning id into v_id;

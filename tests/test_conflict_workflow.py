@@ -31,6 +31,21 @@ class ConflictWorkflowTests(unittest.TestCase):
   status,out=call("POST","/api/admin/assignments/reassign",ADMIN,{"case_type":"submission_review","case_id":sid,"new_assignee_user_id":B,"reason":"Independent replacement after conflict review"})
   self.assertEqual(status,201);self.assertTrue(out["old_assignments_revoked"])
   db(f"begin; select set_config('request.jwt.claim.sub','{R}',true); set local role authenticated; do $$ begin if private.po_has_case_assignment('submission_review','{sid}') then raise exception 'former conflicted reviewer retained access'; end if; end $$; reset role; select set_config('request.jwt.claim.sub','{B}',true); set local role authenticated; do $$ begin if not private.po_has_case_assignment('submission_review','{sid}') then raise exception 'replacement reviewer denied'; end if; end $$; rollback;")
+ def test_none_declared_cannot_create_conflict_record(self):
+  data={"assumption":"test","risk":"test","test":"test","artifact":"synthetic","result":"test","change":"test"}
+  status,out=call("POST","/api/missions/002",A,data);self.assertEqual(status,201)
+  sid=out["submission"]["id"];assign("submission_review",sid,R)
+  payload={"case_type":"submission_review","case_id":sid,"conflict_status":"none_declared","declaration":"No conflict"}
+  self.assertEqual(call("POST","/api/conflicts/declarations",R,payload)[0],400)
+
+ def test_unassigned_reviewer_cannot_declare_conflict(self):
+  payload={"case_type":"submission_review","case_id":str(uuid4()),"conflict_status":"conflict_declared","declaration":"Synthetic conflict"}
+  self.assertEqual(call("POST","/api/conflicts/declarations",R,payload)[0],409)
+
+ def test_non_role_user_cannot_be_reassigned(self):
+  payload={"case_type":"submission_review","case_id":str(uuid4()),"new_assignee_user_id":A,"reason":"Synthetic invalid assignment"}
+  self.assertEqual(call("POST","/api/admin/assignments/reassign",ADMIN,payload)[0],409)
+
  def test_non_admin_cannot_resolve_or_reassign(self):
   self.assertEqual(call("POST","/api/admin/conflicts/resolve",R,{"declaration_id":str(uuid4()),"resolution":"not authorized"})[0],403)
   self.assertEqual(call("POST","/api/admin/assignments/reassign",J,{"case_type":"submission_review","case_id":str(uuid4()),"new_assignee_user_id":B,"reason":"not authorized"})[0],403)

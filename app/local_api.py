@@ -143,7 +143,7 @@ commit;"""
                 data=json.loads(self.rfile.read(length))
                 required={"case_type","case_id","conflict_status","declaration"}
                 if not isinstance(data,dict) or set(data)!=required:return self.send_json(400,{"error":"required_fields_mismatch"})
-                if data["case_type"] not in {"submission_review","achievement_adjudication","appeal_review"} or data["conflict_status"] not in {"none_declared","conflict_declared","review_required"}:return self.send_json(400,{"error":"invalid_conflict_fields"})
+                if data["case_type"] not in {"submission_review","achievement_adjudication","appeal_review"} or data["conflict_status"] not in {"conflict_declared","review_required"}:return self.send_json(400,{"error":"invalid_conflict_fields"})
                 if not isinstance(data["declaration"],str) or not data["declaration"].strip() or len(data["declaration"])>4000:return self.send_json(400,{"error":"invalid_declaration"})
                 case_id=str(uuid.UUID(data["case_id"]))
                 sql=r"""begin;
@@ -289,7 +289,7 @@ commit;"""
                 data=json.loads(self.rfile.read(length))
                 required={"case_type","case_id","conflict_status","declaration"}
                 if not isinstance(data,dict) or set(data)!=required:return self.send_json(400,{"error":"required_fields_mismatch"})
-                if data["case_type"] not in {"submission_review","achievement_adjudication","appeal_review"} or data["conflict_status"] not in {"none_declared","conflict_declared","review_required"}:return self.send_json(400,{"error":"invalid_conflict_fields"})
+                if data["case_type"] not in {"submission_review","achievement_adjudication","appeal_review"} or data["conflict_status"] not in {"conflict_declared","review_required"}:return self.send_json(400,{"error":"invalid_conflict_fields"})
                 if not isinstance(data["declaration"],str) or not data["declaration"].strip() or len(data["declaration"])>4000:return self.send_json(400,{"error":"invalid_declaration"})
                 case_id=str(uuid.UUID(data["case_id"]))
                 sql=r"""begin;
@@ -345,7 +345,7 @@ commit;"""
                 if not result.get("new_assignment_id"):return self.send_json(409,{"error":"new_assignee_lacks_active_role_or_has_unresolved_conflict"})
                 return self.send_json(201,{"reassignment":result,"old_assignments_revoked":True})
             except (ValueError,json.JSONDecodeError):return self.send_json(400,{"error":"invalid_json_or_identifier"})
-            except Exception:return self.send_json(500,{"error":"local_database_error"})
+            except Exception:return self.send_json(409,{"error":"reassignment_rejected_by_policy"})
         if self.path == "/api/appeals":
             player=self.identity()
             if not player:
