@@ -120,3 +120,7 @@ See `docs/security-architecture-threat-model.md` for the proposed identity, auth
 ## Identity and authorization design (proposal only)
 
 See `docs/identity-authorization-design.md` for the proposed player, reviewer, adjudicator, administrator, and support identity contracts; case-scoped assignments; conflict controls; MFA; session requirements; and acceptance tests. Supabase Auth remains a candidate only. No provider has been selected or activated, and no production authentication has been implemented.
+
+## Local authorization foundation (not production auth)
+
+Migration `supabase/migrations/20270101000400_identity_authorization_foundation.sql` adds private role grants, case assignments, conflict declarations, and restricted authorization events. `scripts/local/verify-iam.sql` exercises local RLS visibility and write-denial cases. See `docs/local-authorization-foundation.md` for exact implementation boundaries. This does not yet replace all legacy reviewer/adjudicator policies or the local seeded-identity HTTP API; do not treat it as production authorization.
