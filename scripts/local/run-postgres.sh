@@ -31,9 +31,11 @@ docker exec -i "$NAME" psql -v ON_ERROR_STOP=1 -U po_local -d professional_odyss
 docker exec -i "$NAME" psql -v ON_ERROR_STOP=1 -U po_local -d professional_odyssey < supabase/migrations/20270101000400_identity_authorization_foundation.sql
 docker exec -i "$NAME" psql -v ON_ERROR_STOP=1 -U po_local -d professional_odyssey < supabase/migrations/20270101000500_case_scoped_privileged_rls.sql
 docker exec -i "$NAME" psql -v ON_ERROR_STOP=1 -U po_local -d professional_odyssey < supabase/migrations/20270102000100_controlled_conflict_workflow.sql
+docker exec -i "$NAME" psql -v ON_ERROR_STOP=1 -U po_local -d professional_odyssey < supabase/migrations/20270102000200_harden_conflict_authorization.sql
 docker exec -i "$NAME" psql -v ON_ERROR_STOP=1 -U po_local -d professional_odyssey < scripts/local/seed.sql
 docker exec "$NAME" psql -v ON_ERROR_STOP=1 -U po_local -d professional_odyssey -c "grant select, insert, update on public.profiles to authenticated; grant select, insert on public.mission_submissions, public.review_assessments, public.achievement_decisions, public.achievement_appeals, public.appeal_reviews, public.decision_corrections to authenticated;"
 docker exec -i "$NAME" psql -v ON_ERROR_STOP=1 -U po_local -d professional_odyssey < scripts/local/verify.sql
 
 docker exec -i "$NAME" psql -v ON_ERROR_STOP=1 -U po_local -d professional_odyssey < scripts/local/verify-iam.sql
 docker exec -i "$NAME" psql -v ON_ERROR_STOP=1 -U po_local -d professional_odyssey < scripts/local/verify-case-authorization.sql
+docker exec -i "$NAME" psql -v ON_ERROR_STOP=1 -U po_local -d professional_odyssey < scripts/local/verify-conflict-functions.sql
