@@ -112,3 +112,7 @@ See `docs/evidence-export-verification.md` for player-owned portable JSON export
 ## Release readiness
 
 Run `./scripts/release-check.sh` for a clean-room verification. It provisions a disposable local PostgreSQL container and volume, applies the complete schema from scratch, runs the RLS checks, starts an isolated loopback API for integration tests, runs the full test suite, and removes only the disposable resources it created. See `docs/release-readiness.md` for the release gate and limitations. This does not approve production deployment.
+
+## Production security architecture (proposal only)
+
+See `docs/security-architecture-threat-model.md` for the proposed identity, authorization, privacy, abuse, audit, incident-response, and production release controls. This is a design proposal, not an implemented security layer or security certification. The local API remains a seeded-identity simulation and must not be exposed or used with real confidential evidence.
