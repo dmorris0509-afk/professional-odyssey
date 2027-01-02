@@ -36,6 +36,8 @@ for i in $(seq 1 30); do
   sleep 1
 done
 [ "$ready" = 1 ] || { cat /tmp/professional-odyssey-release-api.log >&2; echo "Local API failed to start" >&2; exit 1; }
+echo "== Concurrent PostgreSQL authorization race tests =="
+python3 scripts/local/verify-concurrency.py
 echo "== Full automated test suite =="
 python3 -m unittest discover -s tests -v
 echo "== Static and syntax checks =="
