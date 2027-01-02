@@ -1,5 +1,7 @@
 """Integration tests for the loopback-only API; require the local DB container."""
 import json
+import os
+os.environ["PO_ENABLE_DEV_IDENTITY"] = "1"
 import threading
 import unittest
 from http.server import ThreadingHTTPServer

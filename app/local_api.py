@@ -42,6 +42,8 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def identity(self):
+        if os.environ.get("PO_ENABLE_DEV_IDENTITY") != "1":
+            return None
         raw = self.headers.get("X-Dev-Player-ID", "")
         try:
             player = str(uuid.UUID(raw))
