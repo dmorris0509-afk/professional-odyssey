@@ -1,0 +1,7 @@
+# Controlled conflict workflow — local simulation
+
+Migration `20270102000100_controlled_conflict_workflow.sql` adds narrowly scoped database functions for conflict declaration, administrator resolution, and case reassignment. The HTTP API invokes these functions rather than granting direct client writes to privileged tables.
+
+An assigned reviewer or adjudicator can declare a conflict only while holding an active assignment. An unresolved `conflict_declared` or `review_required` declaration blocks that actor's case access. An administrator can record a resolution, but resolution alone does not restore the prior assignment; a separate reassignment is required. Reassignment revokes prior active assignments, requires an active role for the replacement, and rejects a replacement with an unresolved conflict on that case. Lifecycle events are written to the restricted authorization event table.
+
+The local administration interface is available at `/admin` on the loopback development server. Seeded administrator/reviewer/adjudicator identities and `X-Dev-Player-ID` remain test fixtures, not authentication. The SQL functions and HTTP routes have been exercised in a disposable local clean-room test environment. This is not a production-ready personnel, conflict-of-interest, or governance process; independent security review, authenticated identity, policy approval, privacy review, and operational controls remain required.

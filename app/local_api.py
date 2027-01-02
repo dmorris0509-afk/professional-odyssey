@@ -50,13 +50,14 @@ class Handler(BaseHTTPRequestHandler):
                 "00000000-0000-0000-0000-000000000002",
                 "00000000-0000-0000-0000-000000000003",
                 "00000000-0000-0000-0000-000000000004",
+                "00000000-0000-0000-0000-000000000005",
             } else None
         except (ValueError, AttributeError):
             return None
 
     def do_GET(self):
-        if self.path in {"/", "/reviewer", "/adjudicator"}:
-            filename = "local_reviewer.html" if self.path == "/reviewer" else ("local_adjudicator.html" if self.path == "/adjudicator" else "local_player.html")
+        if self.path in {"/", "/reviewer", "/adjudicator", "/admin"}:
+            filename = "local_reviewer.html" if self.path == "/reviewer" else ("local_adjudicator.html" if self.path == "/adjudicator" else ("local_admin.html" if self.path == "/admin" else "local_player.html"))
             page = Path(__file__).with_name(filename).read_bytes()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -68,6 +69,27 @@ class Handler(BaseHTTPRequestHandler):
         player = self.identity()
         if not player:
             return self.send_json(400, {"error": "valid_local_dev_player_id_required"})
+        if self.path == "/api/conflicts":
+            sql = r"""begin;
+select set_config('request.jwt.claim.sub', :'player_id', true) \gset
+set local role authenticated;
+select coalesce(json_agg(json_build_object('id',c.id,'case_type',c.case_type,'case_id',c.case_id,'conflict_status',c.conflict_status,'declaration',c.declaration,'declared_at',c.declared_at,'reviewed_by',c.reviewed_by,'resolution',c.resolution,'resolved_at',c.resolved_at) order by c.declared_at desc),'[]'::json)::text from private.conflict_declarations c;
+commit;"""
+            try:
+                rows=psql(sql,{"player_id":player})
+                return self.send_json(200,{"mode":"local_simulation_only","conflicts":json.loads(rows or "[]")})
+            except Exception:return self.send_json(500,{"error":"local_database_error"})
+        if self.path == "/api/admin/assignments":
+            if player!="00000000-0000-0000-0000-000000000005":return self.send_json(403,{"error":"local_admin_identity_required"})
+            sql=r"""begin;
+select set_config('request.jwt.claim.sub', :'player_id', true) \gset
+set local role authenticated;
+select coalesce(json_agg(json_build_object('id',a.id,'case_type',a.case_type,'case_id',a.case_id,'assignee_user_id',a.assignee_user_id,'assigned_by',a.assigned_by,'assignment_reason',a.assignment_reason,'assigned_at',a.assigned_at,'valid_until',a.valid_until,'status',a.status,'revoked_at',a.revoked_at,'revocation_reason',a.revocation_reason) order by a.assigned_at desc),'[]'::json)::text from private.case_assignments a;
+commit;"""
+            try:
+                rows=psql(sql,{"player_id":player})
+                return self.send_json(200,{"mode":"local_simulation_only","assignments":json.loads(rows or "[]")})
+            except Exception:return self.send_json(500,{"error":"local_database_error"})
         if self.path == "/api/export/player":
             sql = r"""begin;
 select set_config('request.jwt.claim.sub', :'player_id', true) \gset
@@ -112,6 +134,70 @@ commit;"""
                 return self.send_json(200,{"mode":"local_simulation_only","audit_events":json.loads(rows or "[]")})
             except Exception:
                 return self.send_json(500,{"error":"local_database_error"})
+        if self.path == "/api/conflicts/declarations":
+            actor=self.identity()
+            if actor not in {"00000000-0000-0000-0000-000000000003","00000000-0000-0000-0000-000000000004"}:return self.send_json(403,{"error":"privileged_local_identity_required"})
+            try:
+                length=int(self.headers.get("Content-Length","0"))
+                if length<2 or length>8000:return self.send_json(400,{"error":"invalid_body_size"})
+                data=json.loads(self.rfile.read(length))
+                required={"case_type","case_id","conflict_status","declaration"}
+                if not isinstance(data,dict) or set(data)!=required:return self.send_json(400,{"error":"required_fields_mismatch"})
+                if data["case_type"] not in {"submission_review","achievement_adjudication","appeal_review"} or data["conflict_status"] not in {"none_declared","conflict_declared","review_required"}:return self.send_json(400,{"error":"invalid_conflict_fields"})
+                if not isinstance(data["declaration"],str) or not data["declaration"].strip() or len(data["declaration"])>4000:return self.send_json(400,{"error":"invalid_declaration"})
+                case_id=str(uuid.UUID(data["case_id"]))
+                sql=r"""begin;
+select set_config('request.jwt.claim.sub', :'player_id', true) \gset
+set local role authenticated;
+select private.po_declare_conflict(:'case_type',:'case_id'::uuid,:'conflict_status',:'declaration')::text;
+commit;"""
+                out=psql(sql,{"player_id":actor,"case_type":data["case_type"],"case_id":case_id,"conflict_status":data["conflict_status"],"declaration":data["declaration"]})
+                return self.send_json(201,{"declaration":json.loads(out),"assignment_access_blocked":data["conflict_status"] in {"conflict_declared","review_required"}})
+            except (ValueError,json.JSONDecodeError):return self.send_json(400,{"error":"invalid_json_or_case_id"})
+            except Exception:
+                return self.send_json(409,{"error":"declaration_rejected_by_policy"})
+        if self.path == "/api/admin/conflicts/resolve":
+            actor=self.identity()
+            if actor!="00000000-0000-0000-0000-000000000005":return self.send_json(403,{"error":"local_admin_identity_required"})
+            try:
+                length=int(self.headers.get("Content-Length","0"))
+                if length<2 or length>8000:return self.send_json(400,{"error":"invalid_body_size"})
+                data=json.loads(self.rfile.read(length))
+                if not isinstance(data,dict) or set(data)!={"declaration_id","resolution"}:return self.send_json(400,{"error":"required_fields_mismatch"})
+                if not isinstance(data["resolution"],str) or not data["resolution"].strip() or len(data["resolution"])>2000:return self.send_json(400,{"error":"invalid_resolution"})
+                did=str(uuid.UUID(data["declaration_id"]))
+                sql=r"""begin;
+select set_config('request.jwt.claim.sub', :'player_id', true) \gset
+set local role authenticated;
+select private.po_resolve_conflict(:'declaration_id'::uuid,:'resolution')::text;
+commit;"""
+                out=psql(sql,{"player_id":actor,"declaration_id":did,"resolution":data["resolution"]})
+                if not out or out=="":return self.send_json(404,{"error":"unresolved_declaration_not_found"})
+                return self.send_json(200,{"resolution":json.loads(out),"reassignment_required":True})
+            except (ValueError,json.JSONDecodeError):return self.send_json(400,{"error":"invalid_json_or_declaration_id"})
+            except Exception:
+                return self.send_json(409,{"error":"resolution_rejected_by_policy"})
+        if self.path == "/api/admin/assignments/reassign":
+            actor=self.identity()
+            if actor!="00000000-0000-0000-0000-000000000005":return self.send_json(403,{"error":"local_admin_identity_required"})
+            try:
+                length=int(self.headers.get("Content-Length","0"))
+                if length<2 or length>8000:return self.send_json(400,{"error":"invalid_body_size"})
+                data=json.loads(self.rfile.read(length))
+                if not isinstance(data,dict) or set(data)!={"case_type","case_id","new_assignee_user_id","reason"}:return self.send_json(400,{"error":"required_fields_mismatch"})
+                if data["case_type"] not in {"submission_review","achievement_adjudication","appeal_review"}:return self.send_json(400,{"error":"invalid_case_type"})
+                if not isinstance(data["reason"],str) or not data["reason"].strip() or len(data["reason"])>2000:return self.send_json(400,{"error":"invalid_reason"})
+                case_id=str(uuid.UUID(data["case_id"]));new_assignee=str(uuid.UUID(data["new_assignee_user_id"]))
+                sql=r"""begin;
+select set_config('request.jwt.claim.sub', :'player_id', true) \gset
+set local role authenticated;
+select private.po_reassign_case(:'case_type',:'case_id'::uuid,:'new_assignee'::uuid,:'reason')::text;
+commit;"""
+                out=psql(sql,{"player_id":actor,"case_type":data["case_type"],"case_id":case_id,"new_assignee":new_assignee,"reason":data["reason"]})
+                result=json.loads(out)
+                return self.send_json(201,{"reassignment":result,"old_assignments_revoked":True})
+            except (ValueError,json.JSONDecodeError):return self.send_json(400,{"error":"invalid_json_or_identifier"})
+            except Exception:return self.send_json(409,{"error":"reassignment_rejected_by_policy"})
         if self.path == "/api/appeals":
             sql = r"""begin;
 select set_config('request.jwt.claim.sub', :'player_id', true) \gset
@@ -194,6 +280,72 @@ commit;"""
             return self.send_json(500, {"error": "local_database_error"})
 
     def do_POST(self):
+        if self.path == "/api/conflicts/declarations":
+            actor=self.identity()
+            if actor not in {"00000000-0000-0000-0000-000000000003","00000000-0000-0000-0000-000000000004"}:return self.send_json(403,{"error":"privileged_local_identity_required"})
+            try:
+                length=int(self.headers.get("Content-Length","0"))
+                if length<2 or length>8000:return self.send_json(400,{"error":"invalid_body_size"})
+                data=json.loads(self.rfile.read(length))
+                required={"case_type","case_id","conflict_status","declaration"}
+                if not isinstance(data,dict) or set(data)!=required:return self.send_json(400,{"error":"required_fields_mismatch"})
+                if data["case_type"] not in {"submission_review","achievement_adjudication","appeal_review"} or data["conflict_status"] not in {"none_declared","conflict_declared","review_required"}:return self.send_json(400,{"error":"invalid_conflict_fields"})
+                if not isinstance(data["declaration"],str) or not data["declaration"].strip() or len(data["declaration"])>4000:return self.send_json(400,{"error":"invalid_declaration"})
+                case_id=str(uuid.UUID(data["case_id"]))
+                sql=r"""begin;
+select set_config('request.jwt.claim.sub', :'player_id', true) \gset
+set local role authenticated;
+select private.po_declare_conflict(:'case_type',:'case_id'::uuid,:'conflict_status',:'declaration')::text;
+commit;"""
+                out=psql(sql,{"player_id":actor,"case_type":data["case_type"],"case_id":case_id,"conflict_status":data["conflict_status"],"declaration":data["declaration"]})
+                if not out:return self.send_json(409,{"error":"declaration_rejected_by_policy"})
+                return self.send_json(201,{"declaration":json.loads(out),"assignment_access_blocked":data["conflict_status"] in {"conflict_declared","review_required"}})
+            except (ValueError,json.JSONDecodeError):return self.send_json(400,{"error":"invalid_json_or_case_id"})
+            except Exception:
+                return self.send_json(409,{"error":"declaration_rejected_by_policy"})
+        if self.path == "/api/admin/conflicts/resolve":
+            actor=self.identity()
+            if actor!="00000000-0000-0000-0000-000000000005":return self.send_json(403,{"error":"local_admin_identity_required"})
+            try:
+                length=int(self.headers.get("Content-Length","0"))
+                if length<2 or length>8000:return self.send_json(400,{"error":"invalid_body_size"})
+                data=json.loads(self.rfile.read(length))
+                if not isinstance(data,dict) or set(data)!={"declaration_id","resolution"}:return self.send_json(400,{"error":"required_fields_mismatch"})
+                if not isinstance(data["resolution"],str) or not data["resolution"].strip() or len(data["resolution"])>2000:return self.send_json(400,{"error":"invalid_resolution"})
+                did=str(uuid.UUID(data["declaration_id"]))
+                sql=r"""begin;
+select set_config('request.jwt.claim.sub', :'player_id', true) \gset
+set local role authenticated;
+select private.po_resolve_conflict(:'declaration_id'::uuid,:'resolution')::text;
+commit;"""
+                out=psql(sql,{"player_id":actor,"declaration_id":did,"resolution":data["resolution"]})
+                if not out:return self.send_json(404,{"error":"unresolved_declaration_not_found"})
+                return self.send_json(200,{"resolution":json.loads(out),"reassignment_required":True})
+            except (ValueError,json.JSONDecodeError):return self.send_json(400,{"error":"invalid_json_or_declaration_id"})
+            except Exception:
+                return self.send_json(500,{"error":"local_database_error"})
+        if self.path == "/api/admin/assignments/reassign":
+            actor=self.identity()
+            if actor!="00000000-0000-0000-0000-000000000005":return self.send_json(403,{"error":"local_admin_identity_required"})
+            try:
+                length=int(self.headers.get("Content-Length","0"))
+                if length<2 or length>8000:return self.send_json(400,{"error":"invalid_body_size"})
+                data=json.loads(self.rfile.read(length))
+                if not isinstance(data,dict) or set(data)!={"case_type","case_id","new_assignee_user_id","reason"}:return self.send_json(400,{"error":"required_fields_mismatch"})
+                if data["case_type"] not in {"submission_review","achievement_adjudication","appeal_review"}:return self.send_json(400,{"error":"invalid_case_type"})
+                if not isinstance(data["reason"],str) or not data["reason"].strip() or len(data["reason"])>2000:return self.send_json(400,{"error":"invalid_reason"})
+                case_id=str(uuid.UUID(data["case_id"])); new_assignee=str(uuid.UUID(data["new_assignee_user_id"]))
+                sql=r"""begin;
+select set_config('request.jwt.claim.sub', :'player_id', true) \gset
+set local role authenticated;
+select private.po_reassign_case(:'case_type',:'case_id'::uuid,:'new_assignee'::uuid,:'reason')::text;
+commit;"""
+                out=psql(sql,{"player_id":actor,"case_type":data["case_type"],"case_id":case_id,"new_assignee":new_assignee,"reason":data["reason"]})
+                result=json.loads(out)
+                if not result.get("new_assignment_id"):return self.send_json(409,{"error":"new_assignee_lacks_active_role_or_has_unresolved_conflict"})
+                return self.send_json(201,{"reassignment":result,"old_assignments_revoked":True})
+            except (ValueError,json.JSONDecodeError):return self.send_json(400,{"error":"invalid_json_or_identifier"})
+            except Exception:return self.send_json(500,{"error":"local_database_error"})
         if self.path == "/api/appeals":
             player=self.identity()
             if not player:

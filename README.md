@@ -124,3 +124,5 @@ See `docs/identity-authorization-design.md` for the proposed player, reviewer, a
 ## Local authorization foundation (not production auth)
 
 Migration `supabase/migrations/20270101000400_identity_authorization_foundation.sql` adds private role grants, case assignments, conflict declarations, and restricted authorization events. `scripts/local/verify-iam.sql` exercises local RLS visibility and write-denial cases. See `docs/local-authorization-foundation.md` for exact implementation boundaries. This does not yet replace all legacy reviewer/adjudicator policies or the local seeded-identity HTTP API; do not treat it as production authorization.
+
+See `docs/conflict-workflow-local.md` for the local conflict declaration, administrator resolution, and reassignment workflow and its limitations.
