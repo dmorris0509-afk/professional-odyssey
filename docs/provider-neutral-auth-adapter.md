@@ -21,3 +21,20 @@ Select a provider only after checking free-tier limits, pricing, data region, te
 
 ## Local trust-boundary checks
 The wrapper now requires configured exact issuer and audience values and rejects an expired principal. The adapter remains responsible for signature, allowed-algorithm, not-before, key-rotation, and revocation checks. Local tests use a fake verifier and do not constitute provider-backed or cryptographic verification.
+
+## Stable internal identity mapping
+
+The internal account UUID is the application's stable principal. External OIDC
+identities are keyed by the exact pair `(issuer, subject)` and bound server-side
+to that UUID in `private.identity_bindings`. Email is not an identity key and
+must not be used for automatic account linking. Multiple issuer/subject pairs
+may be bound to one internal account to support provider migration, while each
+external pair may bind to only one account. Revocation disables a binding
+without deleting its history. Binding and revocation require a trusted
+administrative workflow; clients cannot create or modify bindings.
+
+The local `resolve_internal_user()` boundary accepts only a `VerifiedPrincipal`
+and a trusted lookup callback. Its tests verify fail-closed mapping semantics;
+it is not yet connected to the HTTP API or database repository. The new SQL
+migration defines the server-only binding table but does not implement the
+binding-management workflow.
