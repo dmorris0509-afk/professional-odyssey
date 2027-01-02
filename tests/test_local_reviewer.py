@@ -4,6 +4,7 @@ import unittest
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 from uuid import uuid4
+from assignment_fixtures import assign
 
 BASE=f"http://127.0.0.1:{os.environ.get('PO_LOCAL_API_PORT', '38765')}"
 A="00000000-0000-0000-0000-000000000001"
@@ -28,6 +29,7 @@ class ReviewerFlowTests(unittest.TestCase):
         status,out=call("POST","/api/missions/002",A,data)
         if status!=201:raise RuntimeError(out)
         cls.submission=out["submission"]["id"]
+        assign("submission_review", cls.submission, R)
 
     def test_player_cannot_open_review_queue(self):
         self.assertEqual(call("GET","/api/review/submissions",A)[0],403)

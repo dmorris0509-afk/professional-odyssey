@@ -2,6 +2,7 @@ import os
 import json,subprocess,unittest,os
 from urllib.request import Request,urlopen
 from urllib.error import HTTPError
+from assignment_fixtures import assign
 A="00000000-0000-0000-0000-000000000001";R="00000000-0000-0000-0000-000000000003";J="00000000-0000-0000-0000-000000000004";BASE=f"http://127.0.0.1:{os.environ.get('PO_LOCAL_API_PORT', '38765')}"
 def call(method,path,who,data=None):
  h={"X-Dev-Player-ID":who};b=None
@@ -13,8 +14,9 @@ class AuditTrailTests(unittest.TestCase):
  @classmethod
  def setUpClass(cls):
   d={"assumption":"Audit trail test","risk":"Synthetic only","test":"Bounded synthetic test","artifact":"Audit artifact","result":"Observed test","change":"No external claims"}
-  _,o=call("POST","/api/missions/002",A,d);sid=o["submission"]["id"]
+  _,o=call("POST","/api/missions/002",A,d);sid=o["submission"]["id"];assign("submission_review",sid,R);assign("submission_review",sid,J)
   _,a=call("POST","/api/review/assessments",R,{"submission_id":sid,"finding":"sufficient","rationale":"Synthetic rubric check.","limitations":"Test only."})
+  assign("achievement_adjudication",a["assessment"]["id"],J)
   _,dec=call("POST","/api/adjudication/decisions",J,{"assessment_id":a["assessment"]["id"],"decision_status":"awarded","reason":"Audit fixture."})
   cls.sid=sid;cls.aid=a["assessment"]["id"];cls.did=dec["decision"]["id"]
  def test_adjudicator_can_read_chronological_events(self):

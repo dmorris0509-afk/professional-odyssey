@@ -1,5 +1,6 @@
 import os
 import json,unittest
+from assignment_fixtures import assign
 from urllib.request import Request,urlopen
 from urllib.error import HTTPError
 A="00000000-0000-0000-0000-000000000001"; R="00000000-0000-0000-0000-000000000003"; J="00000000-0000-0000-0000-000000000004"; BASE=f"http://127.0.0.1:{os.environ.get('PO_LOCAL_API_PORT', '38765')}"
@@ -14,8 +15,10 @@ class AdjudicationTests(unittest.TestCase):
  def setUpClass(cls):
   d={"assumption":"A","risk":"B","test":"C","artifact":"synthetic test artifact","result":"D","change":"E"}
   _,o=call("POST","/api/missions/002",A,d); sid=o["submission"]["id"]
+  assign("submission_review",sid,R)
   _,a=call("POST","/api/review/assessments",R,{"submission_id":sid,"finding":"sufficient","rationale":"Synthetic rubric check passed.","limitations":"Test fixture only."})
   cls.aid=a["assessment"]["id"]
+  assign("achievement_adjudication",cls.aid,J)
  def test_player_cannot_adjudicate(self):
   self.assertEqual(call("POST","/api/adjudication/decisions",A,{"assessment_id":self.aid,"decision_status":"awarded","reason":"test"})[0],403)
  def test_00_adjudicator_queue(self):

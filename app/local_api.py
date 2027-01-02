@@ -25,7 +25,7 @@ def psql(sql, variables):
         cmd.extend(["-v", f"{key}={value}"])
     result = subprocess.run(cmd, input=sql, text=True, capture_output=True, timeout=8)
     if result.returncode:
-        raise RuntimeError("database operation failed")
+        raise RuntimeError(result.stderr.strip() or "database operation failed")
     return result.stdout.strip()
 
 
@@ -247,26 +247,23 @@ commit;"""
                 sql=r"""begin;
 select set_config('request.jwt.claim.sub', :'player_id', true) \gset
 set local role authenticated;
-with new_review as (
- insert into public.appeal_reviews(appeal_id,adjudicator_id,outcome,rationale)
- select id,auth.uid(),:'outcome',:'rationale' from public.achievement_appeals where id=:'appeal_id'
- returning id,appeal_id
-), correction as (
- insert into public.decision_corrections(appeal_review_id,original_decision_id,corrected_decision_status,corrected_scope,corrected_exclusions,reason)
- select nr.id,a.decision_id,:'corrected_decision_status',:'corrected_scope',:'corrected_exclusions',:'rationale'
- from new_review nr join public.achievement_appeals a on a.id=nr.appeal_id
- where :'outcome'='corrected'
- returning id,original_decision_id,corrected_decision_status
-)
-select json_build_object('appeal_review_id',nr.id,'appeal_id',nr.appeal_id,'outcome',:'outcome','correction',(
- select json_build_object('id',c.id,'original_decision_id',c.original_decision_id,'corrected_decision_status',c.corrected_decision_status) from correction c
-))::text from new_review nr;
+insert into public.appeal_reviews(appeal_id,adjudicator_id,outcome,rationale)
+select id,auth.uid(),:'outcome',:'rationale' from public.achievement_appeals where id=:'appeal_id'
+returning id as review_id \gset
+"""
+                if data["outcome"]=="corrected":
+                    sql += r"""insert into public.decision_corrections(appeal_review_id,original_decision_id,corrected_decision_status,corrected_scope,corrected_exclusions,reason)
+select :'review_id',a.decision_id,:'corrected_decision_status',:'corrected_scope',:'corrected_exclusions',:'rationale'
+from public.achievement_appeals a where a.id=:'appeal_id';
+"""
+                sql += r"""select json_build_object('appeal_review_id',:'review_id'::uuid,'appeal_id',:'appeal_id'::uuid,'outcome',:'outcome','correction',(select json_build_object('id',c.id,'original_decision_id',c.original_decision_id,'corrected_decision_status',c.corrected_decision_status) from public.decision_corrections c where c.appeal_review_id=:'review_id'))::text;
 commit;"""
                 result=psql(sql,{"player_id":player,"appeal_id":data["appeal_id"],"outcome":data["outcome"],"rationale":data["rationale"],"corrected_decision_status":data["corrected_decision_status"],"corrected_scope":data["corrected_scope"],"corrected_exclusions":data["corrected_exclusions"]})
                 if not result:return self.send_json(404,{"error":"appeal_not_found_or_already_reviewed"})
                 return self.send_json(201,{"appeal_review":json.loads(result),"original_decision_preserved":True})
             except (ValueError,json.JSONDecodeError):return self.send_json(400,{"error":"invalid_json_or_appeal_id"})
-            except Exception:return self.send_json(500,{"error":"local_database_error"})
+            except Exception:
+                return self.send_json(500,{"error":"local_database_error"})
         if self.path == "/api/adjudication/decisions":
             player=self.identity()
             adjudicator="00000000-0000-0000-0000-000000000004"
