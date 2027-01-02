@@ -150,7 +150,7 @@ commit;"""
             except Exception:
                 return self.send_json(500,{"error":"local_database_error"})
         if self.path == "/api/adjudication/appeals":
-            if player!="00000000-0000-0000-0000-000000000004":return self.send_json(403,{"error":"local_adjudicator_identity_required"})
+            if player not in {"00000000-0000-0000-0000-000000000004","00000000-0000-0000-0000-000000000005"}:return self.send_json(403,{"error":"local_adjudicator_identity_required"})
             sql=r"""begin;
 select set_config('request.jwt.claim.sub', :'player_id', true) \gset
 set local role authenticated;
@@ -308,7 +308,7 @@ commit;"""
             except Exception:return self.send_json(500,{"error":"local_database_error"})
         if self.path == "/api/adjudication/appeals":
             player=self.identity()
-            if player!="00000000-0000-0000-0000-000000000004":return self.send_json(403,{"error":"local_adjudicator_identity_required"})
+            if player not in {"00000000-0000-0000-0000-000000000004","00000000-0000-0000-0000-000000000005"}:return self.send_json(403,{"error":"local_adjudicator_identity_required"})
             sql=r"""begin;
 select set_config('request.jwt.claim.sub', :'player_id', true) \gset
 set local role authenticated;
@@ -321,7 +321,7 @@ commit;"""
             except Exception:return self.send_json(500,{"error":"local_database_error"})
         if self.path == "/api/adjudication/appeal-reviews":
             player=self.identity()
-            if player!="00000000-0000-0000-0000-000000000004":return self.send_json(403,{"error":"local_adjudicator_identity_required"})
+            if player not in {"00000000-0000-0000-0000-000000000004","00000000-0000-0000-0000-000000000005"}:return self.send_json(403,{"error":"local_adjudicator_identity_required"})
             try:
                 length=int(self.headers.get("Content-Length","0"))
                 if length<2 or length>12000:return self.send_json(400,{"error":"invalid_body_size"})

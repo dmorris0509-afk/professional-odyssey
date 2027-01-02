@@ -2,12 +2,13 @@ import os, subprocess
 
 REVIEWER = "00000000-0000-0000-0000-000000000003"
 ADJUDICATOR = "00000000-0000-0000-0000-000000000004"
+ADMIN = "00000000-0000-0000-0000-000000000005"
 CONTAINER = os.environ.get("PO_DB_CONTAINER", "professional-odyssey-local-db")
 
 def assign(case_type, case_id, actor):
     if case_type not in {"submission_review", "achievement_adjudication", "appeal_review"}:
         raise ValueError("invalid_case_type")
-    if actor not in {REVIEWER, ADJUDICATOR}:
+    if actor not in {REVIEWER, ADJUDICATOR, ADMIN}:
         raise ValueError("invalid_test_actor")
     sql = (
         "insert into private.case_assignments(case_type,case_id,assignee_user_id,assigned_by,assignment_reason) "
