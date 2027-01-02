@@ -8,6 +8,8 @@ import subprocess
 import uuid
 from app.export_package import package
 from app.auth.startup_gate import configure_startup, StartupGateError
+from app.auth.contracts import authenticate, AuthenticationRejected, AuthenticationUnavailable
+from app.auth.identity_mapping import resolve_internal_user, IdentityNotBound, IdentityMappingUnavailable
 
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("PO_LOCAL_API_PORT", "38765"))
@@ -31,6 +33,7 @@ def psql(sql, variables):
 
 
 class Handler(BaseHTTPRequestHandler):
+    auth_startup = None
     server_version = "ProfessionalOdysseyLocal/0.1"
 
     def send_json(self, status, data):
@@ -43,20 +46,26 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def identity(self):
-        if os.environ.get("PO_ENABLE_DEV_IDENTITY") != "1":
-            return None
-        raw = self.headers.get("X-Dev-Player-ID", "")
+        """Resolve a local test identity or a verified OIDC identity."""
+        startup = self.auth_startup
+        if startup is None or startup.mode == "local_dev":
+            if os.environ.get("PO_ENABLE_DEV_IDENTITY") != "1": return None
+            raw = self.headers.get("X-Dev-Player-ID", "")
+            try:
+                player = str(uuid.UUID(raw))
+                allowed = {"00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002", "00000000-0000-0000-0000-000000000003", "00000000-0000-0000-0000-000000000004", "00000000-0000-0000-0000-000000000005"}
+                return player if player in allowed else None
+            except (ValueError, AttributeError): return None
         try:
-            player = str(uuid.UUID(raw))
-            return player if player in {
-                "00000000-0000-0000-0000-000000000001",
-                "00000000-0000-0000-0000-000000000002",
-                "00000000-0000-0000-0000-000000000003",
-                "00000000-0000-0000-0000-000000000004",
-                "00000000-0000-0000-0000-000000000005",
-            } else None
-        except (ValueError, AttributeError):
-            return None
+            principal = authenticate(self.headers.get("Authorization"), startup.verifier, expected_issuer=os.environ.get("PO_OIDC_ISSUER"), expected_audience=os.environ.get("PO_OIDC_AUDIENCE"))
+            return resolve_internal_user(principal, self.lookup_identity_binding)
+        except (AuthenticationRejected, AuthenticationUnavailable, IdentityNotBound, IdentityMappingUnavailable): return None
+
+    @staticmethod
+    def lookup_identity_binding(issuer, subject):
+        rows = psql("select user_id::text from private.identity_bindings where issuer = :'issuer' and subject = :'subject' and revoked_at is null limit 2;", {"issuer": issuer, "subject": subject})
+        matches = [line.strip() for line in rows.splitlines() if line.strip()]
+        return matches[0] if len(matches) == 1 else None
 
     def do_GET(self):
         if self.path in {"/", "/reviewer", "/adjudicator", "/admin"}:
@@ -472,11 +481,12 @@ if __name__ == "__main__":
         auth_startup = configure_startup()
     except StartupGateError as exc:
         raise SystemExit(f"Refusing to start: {exc}") from exc
+    Handler.auth_startup = auth_startup
     if auth_startup.mode == "local_dev":
         if HOST not in {"127.0.0.1", "::1", "localhost"}:
             raise SystemExit("Refusing to start: development identity is permitted only on loopback.")
         print(f"LOCAL SIMULATION ONLY — listening on http://{HOST}:{PORT}", flush=True)
         print("X-Dev-Player-ID is a test identity header, not authentication.", flush=True)
     else:
-        raise SystemExit("Refusing to start: production request authentication integration is not implemented.")
+        raise SystemExit("Refusing production startup until role authorization and browser session controls are integrated.")
     ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()

@@ -9,5 +9,5 @@ class IdentityBindingSchemaTests(unittest.TestCase):
  def test_clients_cannot_manage_bindings(self): self.assertIn('revoke all on private.identity_bindings from public, anon, authenticated',SQL)
  def test_revocation_is_retained(self): self.assertIn('revoked_at',SQL); self.assertIn('revocation_reason',SQL)
  def test_no_email_auto_linking(self): self.assertIn('Email is not an identity key',DOC)
- def test_api_integration_not_claimed(self): self.assertIn('not yet connected to the HTTP API',DOC)
+ def test_api_uses_verified_mapping_boundary(self): self.assertIn('the API now calls this boundary',DOC)
 if __name__=='__main__': unittest.main()

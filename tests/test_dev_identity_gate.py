@@ -8,6 +8,6 @@ class DevelopmentIdentityGateTests(unittest.TestCase):
  def test_local_launcher_explicitly_opts_in(self): self.assertIn('PO_AUTH_MODE=local_dev PO_ENABLE_DEV_IDENTITY=1 exec python3 -m app.local_api',LAUNCHER)
  def test_production_gate_documents_unimplemented_oidc(self):
   doc=(ROOT/'docs/production-identity-gate.md').read_text()
-  self.assertIn('NO PRODUCTION AUTHENTICATION IMPLEMENTED',doc)
-  self.assertIn('Signed-token validation and session lifecycle implemented.',doc)
+  self.assertIn('PRODUCTION STARTUP STILL BLOCKED',doc)
+  self.assertIn('OIDC signed-token validation connected to the API request identity boundary',doc)
 if __name__=='__main__': unittest.main()

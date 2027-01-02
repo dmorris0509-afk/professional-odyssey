@@ -35,6 +35,4 @@ administrative workflow; clients cannot create or modify bindings.
 
 The local `resolve_internal_user()` boundary accepts only a `VerifiedPrincipal`
 and a trusted lookup callback. Its tests verify fail-closed mapping semantics;
-it is not yet connected to the HTTP API or database repository. The new SQL
-migration defines the server-only binding table but does not implement the
-binding-management workflow.
+the API now calls this boundary after successful bearer-token verification. Its database lookup reads only active bindings. The migration defines the server-only binding table but does not implement the binding-management workflow. Production startup remains blocked pending role authorization and browser/session controls.
