@@ -4,7 +4,7 @@ returns boolean language sql stable security definer set search_path=pg_catalog,
 as $$ select exists(select 1 from private.role_grants g where g.user_id=auth.uid() and g.role_name=p_role and g.revoked_at is null and g.valid_from<=now() and (g.valid_until is null or g.valid_until>now())) $$;
 create or replace function private.po_has_case_assignment(p_type text,p_case_id uuid)
 returns boolean language sql stable security definer set search_path=pg_catalog,private
-as $$ select exists(select 1 from private.case_assignments a where a.case_type=p_type and a.case_id=p_case_id and a.assignee_user_id=auth.uid() and a.status='active' and a.revoked_at is null and a.assigned_at<=now() and (a.valid_until is null or a.valid_until>now())) $$;
+as $$ select exists(select 1 from private.case_assignments a where a.case_type=p_type and a.case_id=p_case_id and a.assignee_user_id=auth.uid() and a.status='active' and a.revoked_at is null and a.assigned_at<=now() and (a.valid_until is null or a.valid_until>now())) and not exists(select 1 from private.conflict_declarations c where c.case_type=p_type and c.case_id=p_case_id and c.user_id=auth.uid() and c.conflict_status in ('conflict_declared','review_required') and c.resolved_at is null) $$;
 
 -- SECURITY DEFINER lookup avoids a cross-table RLS recursion/visibility
 -- dependency when a submission is selected through its assigned assessment.

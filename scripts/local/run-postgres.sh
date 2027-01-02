@@ -35,3 +35,4 @@ docker exec "$NAME" psql -v ON_ERROR_STOP=1 -U po_local -d professional_odyssey 
 docker exec -i "$NAME" psql -v ON_ERROR_STOP=1 -U po_local -d professional_odyssey < scripts/local/verify.sql
 
 docker exec -i "$NAME" psql -v ON_ERROR_STOP=1 -U po_local -d professional_odyssey < scripts/local/verify-iam.sql
+docker exec -i "$NAME" psql -v ON_ERROR_STOP=1 -U po_local -d professional_odyssey < scripts/local/verify-case-authorization.sql

@@ -31,3 +31,8 @@ The migration does not yet replace all legacy broad reviewer/adjudicator policie
 No cloud identity provider or database was activated. No paid service was used. The local harness continues to use disposable/test identities and must not be exposed to real users or confidential evidence.
 
 **Canonical product status remains:** PO-MVP-0.1.1 — CONTRACT PROPOSED; IMPLEMENTATION NOT VERIFIED.
+
+
+### Adversarial assignment checks (2027-01-02)
+
+The case-assignment predicate now fails closed when the current actor has an unresolved `conflict_declared` or `review_required` declaration for the same case. A resolved declaration does not block access by itself; the active assignment and role must still be valid. Clean-room SQL checks cover active control, expired assignment, revoked assignment, reassignment (former reviewer denied; replacement reviewer allowed), and unresolved conflict denial. These are local synthetic fixtures and do not establish production identity assurance or a complete conflict-of-interest policy.
