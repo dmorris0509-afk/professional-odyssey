@@ -46,6 +46,10 @@ class ConflictWorkflowTests(unittest.TestCase):
   payload={"case_type":"submission_review","case_id":str(uuid4()),"new_assignee_user_id":A,"reason":"Synthetic invalid assignment"}
   self.assertEqual(call("POST","/api/admin/assignments/reassign",ADMIN,payload)[0],409)
 
+ def test_get_cannot_mutate_conflict_workflow(self):
+  payload={"case_type":"submission_review","case_id":str(uuid4()),"conflict_status":"conflict_declared","declaration":"GET must not mutate"}
+  self.assertEqual(call("GET","/api/conflicts/declarations",R,payload)[0],404)
+
  def test_non_admin_cannot_resolve_or_reassign(self):
   self.assertEqual(call("POST","/api/admin/conflicts/resolve",R,{"declaration_id":str(uuid4()),"resolution":"not authorized"})[0],403)
   self.assertEqual(call("POST","/api/admin/assignments/reassign",J,{"case_type":"submission_review","case_id":str(uuid4()),"new_assignee_user_id":B,"reason":"not authorized"})[0],403)
