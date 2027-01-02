@@ -1,5 +1,7 @@
 """OIDC JWT verifier using trusted configured JWKS. Not wired to the local API."""
 from dataclasses import dataclass
+from urllib.parse import urlparse
+import ipaddress
 import jwt
 from jwt import PyJWKClient
 from .contracts import VerifiedPrincipal, AuthenticationRejected
@@ -13,6 +15,12 @@ class OIDCConfig:
 class OIDCJWKSVerifier:
  def __init__(self, config: OIDCConfig, jwks_client=None):
   if not config.issuer or not config.audience or not config.jwks_url: raise ValueError('issuer, audience and trusted JWKS URL are required')
+  parsed=urlparse(config.jwks_url)
+  if parsed.username or parsed.password or parsed.query or parsed.fragment or not parsed.hostname: raise ValueError('JWKS URL must not contain credentials, query, or fragment')
+  if parsed.scheme != 'https':
+   try: loopback=ipaddress.ip_address(parsed.hostname).is_loopback
+   except ValueError: loopback=parsed.hostname.lower() == 'localhost'
+   if parsed.scheme != 'http' or not loopback: raise ValueError('JWKS URL must use HTTPS except for loopback-only tests')
   if not config.algorithms or any(a not in {'RS256','ES256'} for a in config.algorithms): raise ValueError('only explicitly allowed asymmetric algorithms are supported')
   self.config=config
   self.jwks=jwks_client or PyJWKClient(config.jwks_url,cache_jwk_set=True,lifespan=300,timeout=5)

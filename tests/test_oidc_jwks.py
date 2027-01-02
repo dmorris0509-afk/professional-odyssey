@@ -41,4 +41,13 @@ class OIDCTests(unittest.TestCase):
  def test_wrong_key_rejected(self):
   other=rsa.generate_private_key(public_exponent=65537,key_size=2048).public_key()
   with self.assertRaises(AuthenticationRejected): OIDCJWKSVerifier(OIDCConfig(ISS,AUD,'https://x'),Client(other)).verify(self.token())
+ def test_remote_http_jwks_url_rejected(self):
+  with self.assertRaises(ValueError): OIDCJWKSVerifier(OIDCConfig(ISS,AUD,'http://issuer.example.test/jwks.json'))
+ def test_non_http_jwks_url_rejected(self):
+  with self.assertRaises(ValueError): OIDCJWKSVerifier(OIDCConfig(ISS,AUD,'file:///tmp/jwks.json'))
+ def test_loopback_http_allowed_for_local_tests(self):
+  OIDCJWKSVerifier(OIDCConfig(ISS,AUD,'http://127.0.0.1:8765/jwks.json'))
+ def test_jwks_url_credentials_query_and_fragment_rejected(self):
+  for url in ('https://user:pass@issuer.example.test/jwks','https://issuer.example.test/jwks?x=1','https://issuer.example.test/jwks#frag'):
+   with self.subTest(url=url), self.assertRaises(ValueError): OIDCJWKSVerifier(OIDCConfig(ISS,AUD,url))
 if __name__=='__main__': unittest.main()
