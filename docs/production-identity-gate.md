@@ -2,7 +2,7 @@
 
 **Status:** DESIGN / LOCAL HARDENING ONLY — NO PRODUCTION AUTHENTICATION IMPLEMENTED.
 
-The local API accepts `X-Dev-Player-ID` only when `PO_ENABLE_DEV_IDENTITY=1` is explicitly set. The normal module entry point fails closed by default. `scripts/local/run-api.sh` opts into this development-only identity simulation for loopback tests. This is not authentication: any local process able to reach the loopback port can choose one of the seeded test IDs.
+The local API accepts `X-Dev-Player-ID` only when `PO_ENABLE_DEV_IDENTITY=1` is explicitly set. The normal module entry point fails closed by default. Startup now requires an explicit `PO_AUTH_MODE=local_dev` plus the development identity opt-in, or refuses to start. `PO_AUTH_MODE=oidc_production` requires issuer, audience, and an HTTPS JWKS URL, rejects development identity, and still refuses startup until production request-authentication integration is implemented. `scripts/local/run-api.sh` opts into this development-only identity simulation for loopback tests. This is not authentication: any local process able to reach the loopback port can choose one of the seeded test IDs.
 
 Do not expose this server to a LAN, reverse proxy, tunnel, public interface, or production deployment. Do not use real personal data or real credentials. Do not copy the development flag into production configuration.
 
@@ -28,3 +28,10 @@ Do not expose this server to a LAN, reverse proxy, tunnel, public interface, or 
 - [ ] Independent security review completed.
 
 Until every production item is complete, the application remains a local development prototype, not a production identity system.
+
+
+## Startup configuration gate
+
+- `PO_AUTH_MODE=local_dev` and `PO_ENABLE_DEV_IDENTITY=1`: permitted only on loopback by the local launcher.
+- `PO_AUTH_MODE=oidc_production`: requires `PO_OIDC_ISSUER`, `PO_OIDC_AUDIENCE`, and `PO_OIDC_JWKS_URL` (HTTPS remote endpoint). Development identity must be disabled. The current API deliberately refuses to start in this mode because the OIDC verifier is not wired into request authentication.
+- Missing, malformed, or unsupported mode/configuration fails closed. No environment variable alone can currently activate production mode through the API entry point.

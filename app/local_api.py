@@ -7,6 +7,7 @@ import re
 import subprocess
 import uuid
 from app.export_package import package
+from app.auth.startup_gate import configure_startup, StartupGateError
 
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("PO_LOCAL_API_PORT", "38765"))
@@ -467,8 +468,15 @@ commit;"""
 
 
 if __name__ == "__main__":
-    if os.environ.get("PO_ENABLE_DEV_IDENTITY") == "1" and HOST not in {"127.0.0.1", "::1", "localhost"}:
-        raise SystemExit("Refusing to start: development identity is permitted only on loopback.")
-    print(f"LOCAL SIMULATION ONLY — listening on http://{HOST}:{PORT}", flush=True)
-    print("X-Dev-Player-ID is a test identity header, not authentication.", flush=True)
+    try:
+        auth_startup = configure_startup()
+    except StartupGateError as exc:
+        raise SystemExit(f"Refusing to start: {exc}") from exc
+    if auth_startup.mode == "local_dev":
+        if HOST not in {"127.0.0.1", "::1", "localhost"}:
+            raise SystemExit("Refusing to start: development identity is permitted only on loopback.")
+        print(f"LOCAL SIMULATION ONLY — listening on http://{HOST}:{PORT}", flush=True)
+        print("X-Dev-Player-ID is a test identity header, not authentication.", flush=True)
+    else:
+        raise SystemExit("Refusing to start: production request authentication integration is not implemented.")
     ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()
