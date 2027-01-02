@@ -18,3 +18,6 @@ This module does not parse JWTs, verify signatures, fetch JWKS, establish browse
 
 ## Gate to integration
 Select a provider only after checking free-tier limits, pricing, data region, terms, MFA/passkey support, session revocation, and operational constraints. Then implement an adapter with maintained provider libraries and run provider-backed negative, expiry, key-rotation, revocation, MFA, CSRF, and browser-session tests. No cloud provisioning is authorized by this artifact.
+
+## Local trust-boundary checks
+The wrapper now requires configured exact issuer and audience values and rejects an expired principal. The adapter remains responsible for signature, allowed-algorithm, not-before, key-rotation, and revocation checks. Local tests use a fake verifier and do not constitute provider-backed or cryptographic verification.
