@@ -22,3 +22,7 @@ A valid signature is not proof that a session remains unrevoked. Revocation must
 
 ## Local verification
 Install optional dependencies with `python3 -m pip install -r requirements-auth.txt`. Tests create ephemeral RSA keys and signed fixture tokens locally; no real user credentials or external identity service are used.
+
+## Loopback JWKS transport verification (2027-01-02)
+
+`tests/test_oidc_jwks_http.py` exercises the actual PyJWKClient HTTP retrieval path against a temporary JWKS endpoint bound only to `127.0.0.1`. It verifies signature validation after retrieval, JWKS caching, unknown-key rejection followed by key-rotation refresh, and issuer rejection. The endpoint and signing keys are generated locally for the test and shut down at test completion. This is a transport/integration simulation only: it is not a live identity-provider test and does not establish provider configuration, production trust, revocation, or session security.
