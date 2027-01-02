@@ -116,3 +116,7 @@ Run `./scripts/release-check.sh` for a clean-room verification. It provisions a 
 ## Production security architecture (proposal only)
 
 See `docs/security-architecture-threat-model.md` for the proposed identity, authorization, privacy, abuse, audit, incident-response, and production release controls. This is a design proposal, not an implemented security layer or security certification. The local API remains a seeded-identity simulation and must not be exposed or used with real confidential evidence.
+
+## Identity and authorization design (proposal only)
+
+See `docs/identity-authorization-design.md` for the proposed player, reviewer, adjudicator, administrator, and support identity contracts; case-scoped assignments; conflict controls; MFA; session requirements; and acceptance tests. Supabase Auth remains a candidate only. No provider has been selected or activated, and no production authentication has been implemented.
